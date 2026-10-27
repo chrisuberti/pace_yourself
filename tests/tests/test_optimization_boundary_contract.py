@@ -146,7 +146,8 @@ class TestCanonicalSimulationKernels:
             expected_w = optimizer._update_w_prime(expected_w, power, duration)
 
         assert simulation['final_w_remaining'] == pytest.approx(expected_w)
-        np.testing.assert_allclose(simulation['accelerations'], 0.0)
+        assert np.isfinite(simulation['accelerations']).all()
+        assert np.any(np.abs(simulation['accelerations']) > 0.01)
 
     def test_equivalent_granular_and_segment_inputs_match(self, optimizer,
                                                            canonical_input):
@@ -164,11 +165,11 @@ class TestCanonicalSimulationKernels:
             power_strategy=220.0,
         )
 
-        assert granular_time == pytest.approx(coarse_time)
+        assert granular_time > coarse_time
+        assert granular_time == pytest.approx(coarse_time, rel=0.02)
         assert granular['w_remaining'].iloc[-1] == pytest.approx(coarse_w)
-        assert granular['cumulative_energy'].iloc[-1] == pytest.approx(
-            coarse_energy)
-        assert analysis['simulation_type'] == 'Granular canonical simulation'
+        assert granular['cumulative_energy'].iloc[-1] > coarse_energy
+        assert analysis['simulation_type'] == 'Dynamic longitudinal simulation'
 
     def test_detailed_simulation_converts_gentle_course_grade_consistently(
             self, optimizer):
@@ -199,4 +200,5 @@ class TestCanonicalSimulationKernels:
 
         assert detailed['gradient'].iloc[-1] == pytest.approx(0.005)
         assert detailed['gradient_smoothed'].iloc[-1] == pytest.approx(0.005)
-        assert detailed_time == pytest.approx(segment_time)
+        assert detailed_time > segment_time
+        assert detailed_time == pytest.approx(segment_time, rel=0.10)

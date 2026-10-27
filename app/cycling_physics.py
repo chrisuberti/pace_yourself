@@ -14,6 +14,69 @@ sys.path.append(os.path.dirname(__file__))
 from helpers import mps_to_mph
 from rider import Rider
 
+
+def calculate_longitudinal_acceleration(
+    power,
+    speed,
+    gradient=0.0,
+    rho=1.225,
+    CdA=0.3,
+    Crr=0.005,
+    mass=75.0,
+    rotational_mass=1.5,
+    v_wind=0.0,
+    max_drive_force=400.0,
+    low_speed_threshold=1.0,
+):
+    """Calculate forward acceleration from the longitudinal force balance.
+
+    ``mass`` is the translating rider-plus-bike mass. ``rotational_mass`` is an
+    equivalent mass used only for acceleration, representing wheel inertia.
+    Positive wind is a tailwind, consistent with ``calculate_speed_and_plot``.
+    """
+    if mass <= 0:
+        raise ValueError("mass must be positive")
+    if rotational_mass < 0:
+        raise ValueError("rotational_mass cannot be negative")
+    if speed < 0:
+        raise ValueError("speed cannot be negative")
+    if max_drive_force <= 0:
+        raise ValueError("max_drive_force must be positive")
+    if low_speed_threshold <= 0:
+        raise ValueError("low_speed_threshold must be positive")
+
+    g = 9.81
+    theta = np.arctan(gradient)
+    relative_air_speed = speed - v_wind
+    aerodynamic_force = (
+        0.5 * rho * CdA
+        * relative_air_speed * abs(relative_air_speed)
+    )
+    gravity_force = mass * g * np.sin(theta)
+    rolling_force = mass * g * Crr * np.cos(theta)
+    drive_force = min(
+        max(float(power), 0.0) / max(speed, low_speed_threshold),
+        max_drive_force,
+    )
+    net_force = (
+        drive_force
+        - aerodynamic_force
+        - gravity_force
+        - rolling_force
+    )
+    acceleration = net_force / (mass + rotational_mass)
+    if speed == 0 and acceleration < 0:
+        acceleration = 0.0
+
+    return {
+        "acceleration": float(acceleration),
+        "drive_force": float(drive_force),
+        "aerodynamic_force": float(aerodynamic_force),
+        "gravity_force": float(gravity_force),
+        "rolling_force": float(rolling_force),
+        "net_force": float(net_force),
+    }
+
 def calculate_speed_and_plot(Power, rho=1.225, CdA=0.3, Crr=0.005, mass=75,
                              drivetrain_efficiency=0.95, gradient=0, v_wind=0,
                              altitude=0, temperature=15, dew_point=10, pressure=1013.25,

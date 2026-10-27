@@ -119,6 +119,49 @@ class TestGradientSmoothing:
             f"{pinned*100:.1f}% of points pinned at clamp — smoothing too weak"
 
 
+class TestPhysicalSegmentGradient:
+    @staticmethod
+    def _course_with_irregular_points():
+        course = Course.__new__(Course)
+        course.df = pd.DataFrame({
+            "lat": [45.0] * 5,
+            "lon": [-122.0] * 5,
+            "bearing": [0.0] * 5,
+            "altitude": [100.0, 100.5, 101.5, 102.0, 103.0],
+            "gradient": [0.0, 10.0, 2.0, 10.0, 2.0],
+            "height_gain": [0.0, 0.5, 1.0, 0.5, 1.0],
+            "height_loss": [0.0] * 5,
+            "distance": [0.0, 5.0, 50.0, 5.0, 40.0],
+            "cumulative_distance": [0.0, 5.0, 55.0, 60.0, 100.0],
+            "segment": [1, 1, 1, 1, 1],
+        })
+        return course
+
+    def test_aggregate_grade_conserves_elevation_change(self):
+        course = self._course_with_irregular_points()
+
+        course.aggregate_segments()
+
+        segment = course.course_segments.iloc[0]
+        assert segment["gradient_mean"] == pytest.approx(3.0)
+        assert segment["gradient_point_mean"] == pytest.approx(4.8)
+        reconstructed_rise = (
+            segment["gradient_mean"] / 100.0
+            * segment["distance_sum"] * 1000.0
+        )
+        assert reconstructed_rise == pytest.approx(3.0)
+
+    def test_sequence_occurrence_uses_physical_grade(self):
+        course = self._course_with_irregular_points()
+        course.use_enhanced_segmentation = True
+
+        course.aggregate_segments()
+
+        segment = course.course_segments.iloc[0]
+        assert segment["gradient_mean"] == pytest.approx(3.0)
+        assert segment["gradient_point_mean"] == pytest.approx(4.8)
+
+
 # ── 2. Variation helps on mixed terrain ────────────────────────────────────
 
 class TestVariationWhenItHelps:

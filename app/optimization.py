@@ -16,7 +16,10 @@ import sys
 # Add the app directory to the Python path for imports
 sys.path.append(os.path.dirname(__file__))
 
-from cycling_physics import calculate_speed_and_plot
+from cycling_physics import (
+    calculate_longitudinal_acceleration,
+    calculate_speed_and_plot,
+)
 from rider import calculate_w_prime_recovery, WTankCalculator
 
 # W' budget ceiling — fraction of W' the optimizer is allowed to spend.
@@ -74,7 +77,9 @@ class CourseOptimizer:
     def __init__(self, critical_power: float, w_prime: float,
                  endurance_fatigue_k: float = 0.05,
                  mass: float = 75.0, cda: float = 0.3,
-                 crr: float = 0.005):
+                 crr: float = 0.005, rotational_mass: float = 1.5,
+                 integration_time_step: float = 0.25,
+                 max_drive_force: float = 400.0):
         """
         Initialize course optimizer with rider parameters.
         
@@ -87,6 +92,9 @@ class CourseOptimizer:
             mass: Rider/system mass used by the cycling physics model (kg).
             cda: Aerodynamic drag area used by the cycling physics model (m²).
             crr: Rolling resistance coefficient used by the physics model.
+            rotational_mass: Equivalent wheel mass used only during acceleration.
+            integration_time_step: Maximum dynamic integration step (seconds).
+            max_drive_force: Low-speed forward-traction limit (newtons).
         """
         self.critical_power = critical_power
         self.w_prime = w_prime
@@ -94,9 +102,19 @@ class CourseOptimizer:
         self.mass = mass
         self.cda = cda
         self.crr = crr
+        if rotational_mass < 0:
+            raise ValueError("rotational_mass cannot be negative")
+        if integration_time_step <= 0:
+            raise ValueError("integration_time_step must be positive")
+        if max_drive_force <= 0:
+            raise ValueError("max_drive_force must be positive")
+        self.rotational_mass = rotational_mass
+        self.integration_time_step = integration_time_step
+        self.max_drive_force = max_drive_force
 
     def _speed_for_power(self, power: float, gradient: float,
-                         wind: float = 0, altitude: float = 0) -> float:
+                         wind: float = 0, altitude: float = 0,
+                         allow_fallback: bool = True) -> float:
         """Calculate steady-state speed with the configured rider physics."""
         try:
             speed_calc = calculate_speed_and_plot(
@@ -105,6 +123,8 @@ class CourseOptimizer:
             )
             return speed_calc['speed_mps']
         except Exception:
+            if not allow_fallback:
+                raise
             return max(
                 3.0,
                 min(20.0, power / 200.0 + (0.05 - gradient) * 10),
@@ -2026,7 +2046,81 @@ class CourseOptimizer:
         
         return point_powers
     
-    def _simulate_with_acceleration(self, high_res_points: pd.DataFrame, 
+    def _integrate_distance_step(
+        self,
+        *,
+        power: float,
+        gradient: float,
+        distance: float,
+        initial_speed: float,
+        wind: float = 0.0,
+    ) -> Tuple[float, float, float]:
+        """Integrate one constant-power/grade distance step through time."""
+        if distance < 0:
+            raise ValueError("distance step cannot be negative")
+        if distance == 0:
+            return 0.0, initial_speed, 0.0
+
+        remaining = float(distance)
+        speed = max(float(initial_speed), 0.0)
+        start_speed = speed
+        elapsed = 0.0
+        max_elapsed = 24 * 3600.0
+
+        while remaining > 1e-6:
+            dynamics = calculate_longitudinal_acceleration(
+                power=power,
+                speed=speed,
+                gradient=gradient,
+                mass=self.mass,
+                CdA=self.cda,
+                Crr=self.crr,
+                rotational_mass=self.rotational_mass,
+                v_wind=wind,
+                max_drive_force=self.max_drive_force,
+            )
+            acceleration = dynamics["acceleration"]
+            step_time = self.integration_time_step
+            if acceleration < 0 and speed + acceleration * step_time < 0:
+                step_time = speed / -acceleration
+
+            end_speed = max(0.0, speed + acceleration * step_time)
+            step_distance = (speed + end_speed) * 0.5 * step_time
+            if step_distance <= 1e-10:
+                raise ValueError(
+                    "Rider stalled before completing a distance step: "
+                    f"power={power:.1f}W, gradient={gradient:.4f}, "
+                    f"remaining={remaining:.2f}m"
+                )
+
+            if step_distance > remaining:
+                if abs(acceleration) < 1e-12:
+                    step_time = remaining / speed
+                else:
+                    discriminant = speed ** 2 + 2 * acceleration * remaining
+                    if discriminant < 0:
+                        raise ValueError(
+                            "Dynamic integration could not reach the remaining "
+                            "distance before stopping"
+                        )
+                    step_time = (
+                        -speed + np.sqrt(discriminant)
+                    ) / acceleration
+                end_speed = max(0.0, speed + acceleration * step_time)
+                step_distance = remaining
+
+            remaining -= step_distance
+            elapsed += step_time
+            speed = end_speed
+            if elapsed > max_elapsed:
+                raise ValueError("Dynamic integration exceeded 24 hours")
+
+        average_acceleration = (
+            (speed - start_speed) / elapsed if elapsed > 0 else 0.0
+        )
+        return elapsed, speed, average_acceleration
+
+    def _simulate_with_acceleration(self, high_res_points: pd.DataFrame,
                                   point_powers: np.ndarray) -> Dict[str, Any]:
         """
         Simulate granular course points with the canonical physics and W' kernels.
@@ -2044,34 +2138,30 @@ class CourseOptimizer:
         accelerations = np.zeros(num_points)
         w_remaining_track = np.zeros(num_points)
         
-        total_time = 0
+        total_time = 0.0
         w_remaining = self.w_prime
-        total_energy = 0
+        total_energy = 0.0
+        current_speed = 0.0
+        total_distance = 0.0
         
         for i in range(num_points):
             power = point_powers[i]
             gradient = high_res_points['gradient'].iloc[i]  # Already in decimal form from smoothing
-            altitude = high_res_points['altitude'].iloc[i]
             wind = high_res_points['wind'].iloc[i] if 'wind' in high_res_points else 0
             distance_step = high_res_points['distance'].iloc[i]
-            
-            # Calculate target speed using physics
-            try:
-                target_speed = self._speed_for_power(
-                    power, gradient, wind, altitude)
-            except Exception:
-                # Fallback speed calculation
-                target_speed = max(3.0, min(20.0, power / 200.0 + (0.05 - gradient) * 10))
-            current_speed = target_speed
-            acceleration = 0
-            
-            # Calculate time for this segment
-            if current_speed > 0 and distance_step > 0:
-                segment_time = distance_step / current_speed
-            else:
-                segment_time = 0
+
+            segment_time, current_speed, acceleration = (
+                self._integrate_distance_step(
+                    power=float(power),
+                    gradient=float(gradient),
+                    distance=float(distance_step),
+                    initial_speed=current_speed,
+                    wind=float(wind),
+                )
+            )
             
             total_time += segment_time
+            total_distance += distance_step
             
             # Track W' usage and recovery
             w_remaining = self._update_w_prime(
@@ -2093,11 +2183,13 @@ class CourseOptimizer:
             'w_remaining_track': w_remaining_track,
             'final_w_remaining': w_remaining,
             'total_energy': total_energy,
-            'average_speed': np.mean(speeds),
+            'average_speed': (
+                total_distance / total_time if total_time > 0 else 0.0
+            ),
             'max_speed': np.max(speeds),
             'min_speed': np.min(speeds),
-            'max_acceleration': 0.0,
-            'min_acceleration': 0.0,
+            'max_acceleration': np.max(accelerations),
+            'min_acceleration': np.min(accelerations),
         }
     
     def _create_detailed_results_dataframe(self, high_res_points: pd.DataFrame, 
@@ -2175,7 +2267,7 @@ class CourseOptimizer:
         }
         
         return {
-            'simulation_type': 'Granular canonical simulation',
+            'simulation_type': 'Dynamic longitudinal simulation',
             'total_points': len(results_df),
             'total_distance_km': total_distance,
             'total_time_minutes': total_time / 60,

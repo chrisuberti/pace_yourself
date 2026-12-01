@@ -1,6 +1,6 @@
 # MVP Status (Operational Source of Truth)
 
-Last updated: 2026-10-25
+Last updated: 2026-11-30
 
 ## Goal
 Deliver an MVP in 3-4 weeks with one canonical app path and staged legacy deprecation.
@@ -53,8 +53,9 @@ priorities, acceptance criteria, blockers, and execution updates belong here.
 
 ## Active Priority
 **Next implementation phase:** MVP Streamlit UX Workplan, Phase 5 - MVP
-Validation and Migration Decision. Complete the remaining production and
-external-user checks below unless a blocking defect takes priority.
+Validation and Migration Decision, including the Atelier + Contour workplan
+below. Implement the rider-first results slice before broader visual changes;
+production gates and external-user checks remain required.
 
 | Phase | Status |
 |---|---|
@@ -392,7 +393,206 @@ Streamlit's constraints are understood:
 The MVP response is to design around those constraints rather than migrate the
 UI framework now.
 
+### Selected Design Direction: Atelier + Contour (2026-11-30)
+
+**Product priority:** clear rider takeaways, graphical pacing explanations, and
+course maps come before dense metrics. The main screen must answer "how should
+I ride this course?" rather than present a wall of numbers.
+
+**Owner-selected blend:** Atelier supplies approachable coaching, editorial
+hierarchy, and calm styling; Contour supplies the map-first workspace and
+coordinated route/profile exploration. The map is the main explanation surface,
+not decoration beside a metrics dashboard.
+
+This workplan is part of Phase 5, not a completed application redesign, approved
+framework migration, or change to the canonical four-step workflow. The rendered
+concepts are illustrative prototypes, not optimizer output or completed user
+research. The three-step concept navigation is not approved application behavior.
+
+Required information hierarchy:
+1. **What to do:** two or three concise, course-specific takeaways, for example
+   "hold back on the descent; spend your effort on the ridge climb".
+2. **Where:** a prominent course map and elevation story with matching numbered
+   landmarks and terrain colors. Use schematic labeling for virtual courses;
+   never imply geographic accuracy for a schematic.
+3. **How hard:** a stepped/line pacing illustration, clearly labeled target watts,
+   distance, and CP reference. Pair above/below-CP effort with a plain-language
+   explanation of spending/recovering energy; do not make a rider decode W'.
+4. **Why it matters:** one outcome comparison with a named constant-power
+   baseline and visible model assumptions. Report no gain or a slower strategy
+   honestly; predicted savings are not a performance guarantee.
+5. **Details on demand:** detailed W' balance, rider/physics values, segment
+   tables, and diagnostics remain available without dominating the first view.
+
+Public design references, interpreted rather than copied:
+- [Strava route planning](https://support.strava.com/en-us/articles/15401971-how-do-i-create-and-manage-routes-on-the-strava-website):
+  use familiar activity/course hierarchy, generous map space, and restrained
+  high-contrast accents. Preserve our own identity and official Strava
+  connection/attribution assets; do not imitate their logo or copy screens.
+- [myWindsock](https://surface.mywindsock.com/): make the relationship between
+  course location, physical demands, and the pacing decision visible through
+  coordinated maps and timelines. This is an interaction cue, not scope for
+  adding weather ingestion, wind forecasts, or unsupported modeled claims.
+- [VeloViewer](https://veloviewer.com/): borrow memorable course silhouettes and
+  climb landmarks, not its entire analytical density.
+
+### Atelier + Contour UI Workplan
+
+#### Screen Composition
+
+Desktop results:
+1. A compact header retains Course -> Segment -> Rider -> Optimize navigation,
+   the active course/profile context, and a visible current/stale result status.
+2. One course-specific headline explains the riding strategy, for example
+   "Save your effort for the ridge." A compact predicted-finish comparison names
+   the constant-power baseline; do not lead with a row of unrelated metrics.
+3. A wide course map sits beside a concise coaching panel. Numbered course
+   moments identify where to push, settle, or recover. The panel explains the
+   selected moment's location, target watts relative to CP, and riding action.
+4. An elevation and stepped-power timeline spans the workspace below, using the
+   same distance axis, numbered moments, and terrain colors as the map.
+5. Two or three takeaway cards summarize the plan where the course supports
+   them. Detailed W' balance, segment tables, assumptions, and CSV export remain
+   reachable below; export must retain current/stale labeling.
+
+Mobile results:
+- Put the headline, comparison, and concise riding rules first, then the map,
+  selected-moment explanation, and pacing profile. Do not copy the desktop
+  side-by-side layout or hide essential guidance in a bottom sheet.
+- Keep target watts and course locations readable without hover. Keep the
+  page free of horizontal overflow; a detailed chart may scroll within a
+  clearly labeled, keyboard-accessible region rather than shrink into a thumbnail.
+- Use an explicit card/section selector as the common touch and keyboard path;
+  map picking is an enhancement, not the only way to explore the plan.
+
+Visual language:
+- Atelier's warm neutral surfaces, evergreen text, generous space, and restrained
+  editorial headings; Contour's prominent cartography and terrain annotations.
+- One restrained warm accent for primary actions; route/terrain colors carry
+  stable meaning across map, profile, and guidance rather than decoration.
+- Reuse canonical terrain colors and labels rather than introduce a competing
+  palette. Use numbers, text, and shape/dash cues as well as color, and preserve
+  dark-theme readability and visible keyboard focus.
+- Use familiar cycling-app hierarchy without copying Strava or myWindsock
+  screens, logos, or proprietary graphics.
+
+#### Delivery Sequence
+
+| Slice | Dependency | Deliverable and completion gate |
+|---|---|---|
+| A. Riding story and display contract | Existing successful result snapshots | Implemented on `ui/atelier-contour`: deterministic contiguous moments and truthful detailed-time recommendations. |
+| B. Map-first results slice | A | Implemented for review: real-data result map, numbered profile, takeaways, and coaching panel. Unfamiliar-rider validation remains pending. |
+| C. Coordinated exploration | B | Explicit selector implemented; map/profile picking deferred in favor of a standard keyboard/touch control. |
+| D. Workflow consistency and release validation | B; a recorded ship/defer decision for C | Apply the visual hierarchy to setup screens, validate desktop/mobile and regression cases, then revisit the framework decision with observed limitations. Deployment gates remain separate. |
+
+**A - Riding story and display contract**
+- [x] Use the same successful-result snapshot for the headline, map, advice,
+  profile, and baseline. Editing the current rider/course must not mix new
+  inputs into previous-result guidance.
+- [x] Identify a small number of useful contiguous course moments using existing
+  grade, distance, target power, CP, and W' outputs. Distinguish a recurring
+  terrain-type ID from an individual occurrence; a highlighted climb must map
+  to its actual course interval, not every occurrence of that terrain type.
+- [x] Derive all labels and comparisons from the data. Use neutral location
+  labels such as "Climb at 8.0 km" when landmarks are unavailable. Do not invent
+  place names, recovery opportunities, gains, or a fixed three-rule story for
+  flat/short courses.
+- [x] Reuse existing domain calculations. Any extracted presentation helpers
+  must be deterministic and independent of Streamlit; this work does not
+  change optimizer physics, pacing constraints, or model defaults.
+
+**B - Map-first results slice**
+- [x] In `pages_vibe/tabs/tab_optimization.py`, replace the metrics-first result
+  hierarchy with the composition above, retaining Optimize/Re-optimize,
+  failure recovery, assumptions, and detailed export.
+- [x] In `pages_vibe/tabs/_charts.py`, build pure result-map and pacing/profile
+  figures from the same course intervals. Preserve a clear CP reference and
+  explicit elevation/power units; do not imply elevation uses the power axis.
+- [x] Show route direction/start and numbered moments consistently. If GPS is
+  unavailable, explain that the map is unavailable and use the distance/profile
+  view; clearly label virtual geometry as schematic.
+- [x] Make the first view explain the plan with graphics and short instructions,
+  not merely reskin the existing metric cards.
+
+**C - Coordinated exploration**
+- [x] Selecting a moment updates the advice and corresponding map/profile
+  highlight, not committed inputs. Keep selection display-only and bound to the
+  displayed result; navigation/selection must not fetch Strava, optimize, write
+  to the database, or stale an otherwise current result.
+- [x] Clear or remap selection when a successful replacement result arrives;
+  retain prior-result context while a rerun is pending or fails.
+- [x] Verify explicit selection before attempting linked chart events. Do not
+  introduce fragile CSS/DOM overrides, a new UI framework, or dependency upgrades
+  simply to imitate the prototype.
+
+**D - Workflow consistency and release validation**
+- [ ] Keep the current Course -> Segment -> Rider -> Optimize navigation,
+  default preparation, and explicit commit/run
+  actions. On Course, emphasize the selected route; on Segment, explain terrain
+  choices in riding terms; on Rider, retain the power curve and cached-data
+  provenance while grouping advanced physics details.
+- [ ] Limit the shell update in `pages_vibe/01_Race_Lab.py` to layout and visual
+  hierarchy. Preserve guest access, official Strava connection assets, privacy
+  actions, and the persistent setup/result-status context.
+- [x] Test focused presentation and AppTest behavior cases: course-interval
+  alignment, current/stale snapshots, failed rerun, no/slower improvement,
+  flat terrain, missing GPS, virtual courses, and selector action boundaries.
+- [ ] Walk through guest and authenticated flows at desktop and 390px mobile
+  width. Check keyboard focus, non-hover labels, dark/light contrast, and chart
+  inspection. Record unfamiliar-rider feedback before broadening the redesign.
+
+Acceptance checks for the rider usability pass:
+- [ ] From the first results view, a rider can explain where to ease off, where
+  to push, and why, without opening a technical table.
+- [ ] A rider can locate a highlighted climb on both the map and elevation/pacing
+  view and find its target watts relative to CP without relying on hover.
+- [ ] A rider can name the comparison baseline, distinguish prediction from
+  guarantee, and identify whether the displayed plan uses current or old inputs.
+- [ ] Mobile takeaway text and target labels are readable without horizontal
+  page scrolling; detailed plots remain inspectable.
+- [ ] Non-improving strategies and courses without meaningful terrain changes
+  receive truthful explanations, not fabricated positive coaching.
+
+Out of scope for this workplan: weather ingestion/forecasting, new wind modeling,
+route editing, social feeds, saved-plan-library expansion, new export formats,
+and framework migration. Real course data replaces prototype fixtures during
+implementation; a selected visual direction is not evidence of deployment or
+model validation.
+
+Implementation note (2026-11-30): this branch starts from upstream's October 25
+layout refinement, including default preparation on forward navigation and the
+one-shot Optimize navigation action. Those behaviors are preserved rather than
+reverting to the earlier blocked-step concept. Selection of a course moment is
+display-only and never requests optimization. Result metadata now snapshots the
+course name, schematic-map status, and a successful-result revision so stale
+guidance cannot adopt an edited course or rider and new results reset selection.
+The map uses the chosen detailed simulation's GPS, not the current course frame.
+The slower variable strategy is never presented as the recommended faster plan;
+CSV export follows the recommendation and identifies both strategy and input status.
+
+Review scope: Streamlit-native result composition and supported light/dark theme
+settings; no custom DOM/CSS overrides, new dependencies, physics changes, or
+Strava requests. The existing detailed comparison, assumptions, and labeled CSV
+export remain available. Direct map clicking, broader setup-screen restructuring,
+authenticated browser checks, and unfamiliar-rider usability checks remain
+deferred/pending; this is not a claim that every workplan checkbox is complete.
+
+Validation on `ui/atelier-contour`:
+- Full suite: **241 passed**, using the isolated disposable PostgreSQL database
+  `pace_yourself_ui_test_96d9f530`. Ten warnings are existing test-return and
+  pandas deprecation warnings; no test was skipped in this run.
+- Live guest walkthroughs optimized Box Hill and Central Park Full Loop using
+  the real starter-course pipeline. Geographic maps rendered successfully with
+  WebGL enabled; keyboard selection updated the matching map/profile interval
+  without staling results or starting another optimization.
+- Browser checks at 1440px, 768px, and 390px found no horizontal page overflow or
+  runtime exceptions. Both configured light and dark themes rendered. Real
+  authenticated OAuth/API interaction and unfamiliar-rider usability remain
+  unverified, not implied by the guest and mocked/integration coverage.
+
 ### Target Experience
+- Lead with actionable rider guidance and a graphical course/pacing story;
+  numeric summaries support the explanation rather than replace it.
 - A persistent top workflow navigator for Course -> Segment -> Rider -> Optimize.
 - One focused workspace at a time instead of four simultaneously rendered tabs.
 - A persistent course/rider summary visible throughout the workflow.
@@ -534,7 +734,7 @@ elevation provenance.
 - Record rough timings for course processing, Strava fetch, segmentation, and
   optimization so slow operations are visible and cancellable where practical.
 - Conduct a short usability pass with at least one rider unfamiliar with the
-  implementation.
+  implementation, using the rider-first acceptance checks above.
 - After MVP feedback, prototype one representative screen in the leading
   alternative framework before deciding on migration.
 

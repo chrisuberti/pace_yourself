@@ -161,7 +161,8 @@ def _render_active_workspace() -> None:
         _workflow.set_active_step(active_step)
 
     step_titles = dict(WORKFLOW_STEPS)
-    st.markdown(f"## {step_titles[active_step]}")
+    if active_step != 'optimize' or st.session_state.get('vibe_optimization_results') is None:
+        st.markdown(f"## {step_titles[active_step]}")
 
     if active_step == 'course':
         tab_course.render(db, database_error=database_error)

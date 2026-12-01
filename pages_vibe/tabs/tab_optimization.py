@@ -19,6 +19,7 @@ from app.optimization import (
     create_course_segments_from_course,
 )
 from pages_vibe.tabs import _charts, _workflow
+from pages_vibe.tabs._pacing import build_pacing_story, format_elapsed
 from pages_vibe.tabs.state import (
     BIKE_MASS_DEFAULTS,
     get_course,
@@ -37,7 +38,8 @@ def render() -> None:
         if not _workflow.require_segmentation():
             return
         _run_compare(course, get_rider())
-        return
+        if results is None:
+            return
 
     if results is None:
         if not _workflow.require_segmentation():
@@ -56,7 +58,9 @@ def render() -> None:
         )
 
     if _workflow.can_run_optimization():
-        _render_controls(course, get_rider(), has_results=True)
+        _, action_col = st.columns([4, 1])
+        with action_col:
+            _render_controls(course, get_rider(), has_results=True)
     else:
         _render_reoptimization_gate()
 
@@ -71,24 +75,115 @@ def render() -> None:
         df=result_course_df if result_course_df is not None else pd.DataFrame()
     )
 
-    st.divider()
-    _render_summary_metrics(results, result_rider)
-    st.plotly_chart(_charts.build_results_chart(
-                        results, result_rider, result_course),
-                    width="stretch")
-    _render_pacing_card(results, result_rider)
+    recommended_strategy = _render_riding_plan(results, result_rider, stale=stale)
+    with st.expander("Detailed comparison & energy reserve"):
+        _render_summary_metrics(results, result_rider)
+        st.plotly_chart(_charts.build_results_chart(
+                            results, result_rider, result_course),
+                        width="stretch")
+        _render_pacing_card(results, result_rider)
     _render_strategy_table(results, result_rider)
-    _render_export(results, stale=stale)
+    _render_export(results, stale=stale, strategy=recommended_strategy)
+
+
+def _render_riding_plan(results: dict, rider: dict, *, stale: bool) -> str | None:
+    try:
+        story = build_pacing_story(results, rider)
+    except ValueError as error:
+        st.warning(
+            f"The riding summary is unavailable: {error} "
+            "Your detailed comparison and export remain available below."
+        )
+        return None
+    course_name = st.session_state.get('vibe_results_course_name') or "Saved course"
+    st.caption(f"{course_name} · {'Previous setup' if stale else 'Current setup'}")
+    st.subheader(story.headline)
+    st.markdown(
+        f"**Predicted finish: {format_elapsed(story.finish_seconds)}**"
+        f" · {'Terrain-aware' if story.strategy == 'variable' else 'Constant-power'} plan"
+    )
+    st.write(story.comparison)
+    st.caption("Model prediction, not a guarantee. Review the assumptions below.")
+
+    st.markdown("#### Your course, your riding decisions")
+    for number, moment in enumerate(story.moments, 1):
+        st.markdown(
+            f"**{number}. {moment.label} · {moment.power_w:.0f} W** — {moment.advice}"
+        )
+    selected = st.selectbox(
+        "Explore a course moment",
+        range(len(story.moments)),
+        format_func=lambda index: f"{index + 1}. {story.moments[index].label}",
+        key=f"pacing_moment_{st.session_state.get('vibe_results_revision', 0)}",
+    )
+    moment = story.moments[selected]
+    is_virtual = st.session_state.get('vibe_results_is_virtual', False)
+    map_col, advice_col = st.columns([2.2, 1], gap='large')
+    with map_col:
+        figure = _charts.build_pacing_map(
+            story, selected, is_virtual=is_virtual,
+            revision=st.session_state.get('vibe_results_revision', 0),
+        )
+        if figure is None:
+            st.info(
+                "GPS coordinates are unavailable for this saved simulation. "
+                "Use the numbered distance/profile view below."
+            )
+        else:
+            st.plotly_chart(figure, width='stretch', key='riding_plan_map')
+            st.caption(
+                ("Virtual course: schematic geometry, not a geographic location. "
+                 if is_virtual else "")
+                + "Route order: S (start), numbered moments, F (finish). "
+                "The highlighted section matches your selection."
+            )
+    with advice_col:
+        with st.container(border=True):
+            st.markdown(f"#### {selected + 1}. {moment.label}")
+            st.markdown(f"### {moment.power_w:.0f} W")
+            delta = moment.power_w - story.critical_power
+            relation = (
+                f"{abs(delta):.0f} W {'above' if delta > 0 else 'below'} CP"
+                if abs(delta) >= 0.5 else "At CP"
+            )
+            st.write(f"{relation} · CP {story.critical_power:.0f} W")
+            st.write(moment.advice)
+            st.caption(f"Average grade: {moment.grade_pct:+.1f}%")
+    st.markdown("#### See where your effort changes")
+    if not story.has_elevation:
+        st.info("Elevation is unavailable in this saved result. Power is shown by distance.")
+    st.plotly_chart(
+        _charts.build_pacing_profile(story, selected),
+        width='stretch', key='riding_plan_profile',
+    )
+    with st.expander("Rider & model assumptions"):
+        bike_mass = rider.get(
+            'bike_mass', BIKE_MASS_DEFAULTS.get(rider.get('bike_type', 'Road'), 8.5))
+        st.write(
+            f"This plan uses the saved rider: CP {story.critical_power:.0f} W, "
+            f"W' {rider['w_prime'] / 1000:.1f} kJ, "
+            f"{rider['weight'] + bike_mass:.1f} kg "
+            f"system mass, CdA {rider['cda']:.3f}, Crr {rider['crr']:.3f}."
+        )
+        st.caption(
+            "Course moments are individual contiguous sections, not every "
+            "recurrence of a terrain type. Targets come from the detailed "
+            "simulation; no weather forecast or real-time wind is fetched here."
+        )
+    return story.strategy
 
 
 # ── Controls ────────────────────────────────────────────────────────────────
 
 def _render_controls(course: Course, r: dict, has_results: bool) -> None:
     """Render the explicit optimization action."""
+    if has_results:
+        if st.button("Re-optimize", type='primary', width='stretch'):
+            _run_compare(course, r)
+        return
     with st.form("optimization_form"):
-        action = "Re-optimize" if has_results else "Optimize Course"
         run_opt = st.form_submit_button(
-            action, type="primary", width="stretch")
+            "Optimize Course", type="primary", width="stretch")
 
     if run_opt:
         _run_compare(course, r)
@@ -367,18 +462,26 @@ def _render_strategy_table(results: dict, r: dict) -> None:
 
 # ── Export ───────────────────────────────────────────────────────────────────
 
-def _render_export(results: dict, *, stale: bool) -> None:
+def _render_export(
+    results: dict, *, stale: bool, strategy: str | None = None,
+) -> None:
     has_c = 'constant' in results
     has_v = 'variable' in results
     if not (has_c or has_v):
         return
 
     with st.expander("💾 Export"):
-        ref_key = 'variable' if has_v else 'constant'
+        ref_key = strategy if strategy is not None else 'variable' if has_v else 'constant'
         status = 'stale' if stale else 'current'
         export_df = results[ref_key]['detailed'].copy()
         export_df.insert(0, 'input_status', status)
+        export_df.insert(1, 'strategy', ref_key)
         csv = export_df.to_csv(index=False)
+        st.caption(
+            "Strategy: "
+            + ('Terrain-aware' if ref_key == 'variable' else 'Constant-power')
+            + (' (recommended plan)' if strategy is not None else '')
+        )
         st.caption(
             "Export status: inputs changed"
             if stale

@@ -27,6 +27,21 @@ shared course library or upload a CSV, apply the prefilled segmentation settings
 and optimize with the prefilled or manually edited rider profile. Fetching new
 Strava segments and importing athlete data require authentication.
 
+## Rider-First Race Plans
+Results combine plain-language riding advice with a course map and a numbered
+power/elevation profile. Use **Explore a course moment** to highlight the same
+section on both graphics and see its target watts relative to CP. The plan
+recommends the faster detailed simulation; a slower variable strategy is not
+presented as a time saving.
+
+Previous results retain their saved course/rider context after inputs change.
+Re-optimize explicitly to replace them. Model assumptions, detailed energy/time
+comparisons, and current/stale-labeled CSV export remain below the main plan.
+The CSV identifies its strategy and follows the recommended plan.
+Virtual routes are labeled schematic; simulations without GPS use the distance
+profile instead. Map clicking is not required: the selector supports keyboard
+and touch. The UI supports light and dark themes.
+
 The top workflow cards are both status summaries and navigation. Opening a later
 step fills any missing local starter-course, terrain-segmentation, and rider
 defaults. Optimize remains explicit: clicking its card or the rider's primary

@@ -12,6 +12,169 @@ import pandas as pd
 import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 
+from app.course import BAND_COLORS, BAND_LABELS, hex_to_rgba
+from pages_vibe.tabs._pacing import PacingStory
+
+
+def build_pacing_map(
+    story: PacingStory, selected: int, *, is_virtual: bool = False,
+    revision: int = 0,
+) -> go.Figure | None:
+    """Map the displayed simulation, never the currently edited course."""
+    points = story.points
+    if not {'lat', 'lon'}.issubset(points.columns):
+        return None
+    valid = (
+        np.isfinite(points['lat']) & np.isfinite(points['lon'])
+        & points['lat'].between(-90, 90) & points['lon'].between(-180, 180)
+    )
+    if valid.sum() < 2:
+        return None
+    lat = points['lat'].where(valid).to_numpy()
+    lon = points['lon'].where(valid).to_numpy()
+    distance = points['cumulative_distance'].to_numpy() / 1000
+    fig = go.Figure()
+
+    def add_route(indices, *, name, color, width=4, mode='lines',
+                  text=None, text_color='white', showlegend=False):
+        kwargs = dict(
+            name=name, mode=mode, showlegend=showlegend,
+            line=dict(color=color, width=width),
+            customdata=distance[indices],
+            hovertemplate='%{customdata:.2f} km<extra>' + name + '</extra>',
+        )
+        if text is not None:
+            kwargs.update(
+                text=text, textfont=dict(size=12, color=text_color),
+                marker=dict(size=25, color=color),
+                textposition='middle center',
+            )
+        if is_virtual:
+            fig.add_trace(go.Scatter(x=lon[indices], y=lat[indices], **kwargs))
+        else:
+            fig.add_trace(go.Scattermap(lat=lat[indices], lon=lon[indices], **kwargs))
+
+    shown = set()
+    for run in story.runs:
+        indices = slice(max(0, run.start_index - 1), run.stop_index)
+        add_route(
+            indices, name=BAND_LABELS[run.band], color=BAND_COLORS[run.band],
+            showlegend=run.band not in shown,
+        )
+        shown.add(run.band)
+    moment = story.moments[selected]
+    add_route(
+        slice(max(0, moment.start_index - 1), moment.stop_index),
+        name=f"Selected: {moment.label}", color=BAND_COLORS[moment.band], width=8,
+    )
+    for number, moment in enumerate(story.moments, 1):
+        index = int(np.searchsorted(distance, moment.midpoint_m / 1000))
+        add_route(
+            [index], name=f"{number}. {moment.label}",
+            color=BAND_COLORS[moment.band], mode='markers+text', text=[str(number)],
+            text_color=_moment_text_color(moment.band),
+        )
+    endpoints = np.flatnonzero(valid)
+    first, last = int(endpoints[0]), int(endpoints[-1])
+    is_loop = abs(lat[first] - lat[last]) + abs(lon[first] - lon[last]) < 0.0001
+    add_route(
+        [first] if is_loop else [first, last],
+        name='Start / Finish', color='#526d62',
+        mode='markers+text', text=['S/F'] if is_loop else ['S', 'F'],
+    )
+    fig.update_layout(
+        height=430, margin=dict(l=0, r=0, t=0, b=55),
+        legend=dict(orientation='h', y=-0.02, x=0, font=dict(size=11)),
+        uirevision=f'pacing-map-{revision}',
+    )
+    if is_virtual:
+        fig.update_xaxes(visible=False)
+        fig.update_yaxes(visible=False, scaleanchor='x', scaleratio=1)
+    else:
+        longitude_fraction = float(np.nanmax(lon) - np.nanmin(lon)) / 360
+        latitude_bounds = np.radians(np.clip(
+            [np.nanmin(lat), np.nanmax(lat)], -85, 85))
+        mercator_y = np.log(np.tan(np.pi / 4 + latitude_bounds / 2))
+        latitude_fraction = float(np.ptp(mercator_y)) / (2 * np.pi)
+        # Fit inside 300px even when Streamlit stacks the map at mobile width.
+        fraction = max(longitude_fraction, latitude_fraction, 1e-6)
+        zoom = min(15, max(2, np.log2(300 / (512 * fraction))))
+        fig.update_layout(map=dict(
+            style='open-street-map', zoom=zoom,
+            center=dict(
+                lat=float((np.nanmin(lat) + np.nanmax(lat)) / 2),
+                lon=float((np.nanmin(lon) + np.nanmax(lon)) / 2),
+            ),
+        ))
+    return fig
+
+
+def build_pacing_profile(story: PacingStory, selected: int) -> go.Figure:
+    """Coordinate numbered course moments with power and a separate height axis."""
+    points = story.points
+    distance = points['cumulative_distance'] / 1000
+    has_elevation = story.has_elevation
+    fig = make_subplots(
+        rows=2 if has_elevation else 1, cols=1, shared_xaxes=True,
+        row_heights=[0.6, 0.4] if has_elevation else [1],
+        vertical_spacing=0.1,
+    )
+    # Each power sample belongs to the distance step ending at that point.
+    fig.add_trace(go.Scatter(
+        x=distance, y=points['power'], name='Target power',
+        line=dict(color='#d77b36', width=2.5, shape='vh'),
+        hovertemplate='%{y:.0f} W<extra>Target power</extra>',
+    ), row=1, col=1)
+    fig.add_hline(
+        y=story.critical_power, line_dash='dot', line_color='#b85b63',
+        annotation_text=f"CP {story.critical_power:.0f} W",
+        annotation_position='top left', row=1, col=1,
+    )
+    if has_elevation:
+        for band in dict.fromkeys(run.band for run in story.runs):
+            xs, ys = [], []
+            for run in story.runs:
+                if run.band != band:
+                    continue
+                indices = slice(max(0, run.start_index - 1), run.stop_index)
+                xs.extend([*distance.iloc[indices], None])
+                ys.extend([*points['altitude'].iloc[indices], None])
+            fig.add_trace(go.Scatter(
+                x=xs, y=ys, name=BAND_LABELS[band],
+                line=dict(color=BAND_COLORS[band], width=2),
+                hovertemplate='%{y:.0f} m<extra>' + BAND_LABELS[band] + '</extra>',
+            ), row=2, col=1)
+        fig.update_yaxes(title_text='Elevation (m)', row=2, col=1)
+    for number, moment in enumerate(story.moments, 1):
+        fig.add_trace(go.Scatter(
+            x=[moment.midpoint_m / 1000], y=[moment.power_w],
+            mode='markers+text', marker=dict(size=25, color=BAND_COLORS[moment.band]),
+            text=[str(number)], textfont=dict(color=_moment_text_color(moment.band), size=12),
+            name=f"{number}. {moment.label}", showlegend=False,
+            hovertemplate=(
+                moment.label + f"<br>{moment.power_w:.0f} W<extra></extra>"
+            ),
+        ), row=1, col=1)
+    moment = story.moments[selected]
+    fig.add_vrect(
+        x0=moment.start_m / 1000, x1=moment.end_m / 1000,
+        fillcolor=hex_to_rgba(BAND_COLORS[moment.band], 0.13),
+        line_width=0, layer='below', row='all', col=1,
+    )
+    fig.update_yaxes(title_text='Power (W)', row=1, col=1)
+    fig.update_xaxes(title_text='Distance (km)', row=2 if has_elevation else 1, col=1)
+    fig.update_layout(
+        height=420 if has_elevation else 290,
+        margin=dict(l=45, r=20, t=40, b=40),
+        legend=dict(orientation='h', y=1.15, font=dict(size=11)),
+        hovermode='x unified',
+    )
+    return fig
+
+
+def _moment_text_color(band: str) -> str:
+    return 'white' if band in ('descent', 'steep_climb') else '#172322'
+
 
 # ── Course tab charts ──────────────────────────────────────────────────────
 

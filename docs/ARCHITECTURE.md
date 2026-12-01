@@ -90,6 +90,15 @@ single runtime path.
 - `pages_vibe/tabs/_workflow.py` owns workflow transitions and prerequisite checks.
 - `pages_vibe/tabs/_charts.py` contains pure Plotly figure builders with no
 	Streamlit calls.
+- `pages_vibe/tabs/_pacing.py` derives the rider-facing story from successful
+	detailed simulation results. Detailed grades are decimal; highlighted moments
+	are contiguous course occurrences, not merged recurring terrain IDs. It
+	recommends the faster detailed strategy and does not fabricate time savings
+	or energy recovery.
+- Result map, power/elevation profile, and coaching share the chosen detailed
+	simulation. Course name and virtual-map status are snapshotted with the rider;
+	a successful-result revision resets the display-only moment selector.
+	Selection does not commit inputs or trigger network/optimization work.
 - The navigator renders exactly one workflow module per rerun. Forward navigation
   fills only missing local starter-course, segmentation, and rider defaults.
   Optimize navigation creates a one-shot explicit run request.

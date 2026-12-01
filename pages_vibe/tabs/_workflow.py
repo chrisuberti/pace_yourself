@@ -315,6 +315,11 @@ def mark_results(results: dict, params: dict | None = None) -> None:
         'vibe_results_signature': signature,
         'vibe_results_rider': get_rider().copy(),
         'vibe_results_course_df': course_df,
+        'vibe_results_course_name': st.session_state.get('vibe_course_name'),
+        'vibe_results_is_virtual': bool(
+            getattr(getattr(course, 'starter_course', None), 'is_virtual', False)
+        ),
+        'vibe_results_revision': st.session_state.get('vibe_results_revision', 0) + 1,
     })
 
 
@@ -340,6 +345,8 @@ def reset_analysis() -> None:
         'vibe_results_signature': None,
         'vibe_results_rider': None,
         'vibe_results_course_df': None,
+        'vibe_results_course_name': None,
+        'vibe_results_is_virtual': False,
         'vibe_active_step': 'course',
         'vibe_optimize_requested': False,
     })

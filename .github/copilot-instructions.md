@@ -56,7 +56,8 @@
 - **Default Behavior**: Functions should have sensible defaults for typical use cases, everything should run with no arguments or user input for a new user
 - **Units**: Internal calculations use meters, m/s, watts, joules. Display uses km, km/h where appropriate
 - **Power visualization**: Use step functions or line charts, not bar charts
-- **Power Visualization**: Always show the power curve relative to the CP and where you are on the course (give context of the terrain with course profile or map)s
+- **Rider-first UX**: Prioritize clear rider takeaways and graphical explanations of pacing and the course, not a screen of numbers. Lead with actionable guidance such as "ease on descents; save effort for the ridge", then show where and how hard; keep dense metrics and diagnostics in progressive disclosure.
+- **Power Visualization**: Always show power relative to CP with course-map or elevation context. Use consistent terrain colors and numbered/text labels across guidance, map, and pacing illustrations; never rely on color or hover alone.
 - **Gradients**: Canonical optimizer segments use decimals (0.05 = 5%); Course point frames store percentages. Aggregated `gradient_mean` is percent and `distance_sum` is km. Convert by schema, never value magnitude.
 - **Error handling**: Optimization functions must include fallback strategies; avoid `float('inf')` — use finite penalties (e.g., `1e6 + penalty`)
 - **Simulation parity**: `CourseOptimizer` owns shared speed and W' transition kernels. Segment optimization and granular results must use the same rider physics, fallback speed behavior, and exponential recovery model. Canonical UI physics mass is rider weight plus bike mass.

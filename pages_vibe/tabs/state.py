@@ -56,6 +56,9 @@ SESSION_DEFAULTS = {
     'vibe_results_signature': None,
     'vibe_results_rider': None,
     'vibe_results_course_df': None,
+    'vibe_results_course_name': None,
+    'vibe_results_is_virtual': False,
+    'vibe_results_revision': 0,
     'vibe_rider': None,          # will be filled with RIDER_DEFAULTS copy
     'vibe_rider_obj': None,
     'vibe_pending_rider_weight': None,

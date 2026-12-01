@@ -10,4 +10,18 @@ gatherUsageStats = false
 toolbarMode = "minimal"
 
 [theme]
-base = "dark"
+base = "light"
+font = "sans-serif"
+headingFont = "serif"
+primaryColor = "#B45432"
+
+[theme.light]
+backgroundColor = "#F8F6F0"
+secondaryBackgroundColor = "#ECEFE5"
+textColor = "#223A30"
+
+[theme.dark]
+backgroundColor = "#111D1A"
+secondaryBackgroundColor = "#1C2C25"
+textColor = "#E8EEE4"
+primaryColor = "#EDAA80"

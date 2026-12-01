@@ -184,3 +184,107 @@ privacy review.
 dependency versions, code hashes and unopened holdout count.
 `checksums.sha256` covers every report/output file. Preserve failed experiments
 as evidence; never replace the locked cohort or open holdout to pick a window.
+
+## Weather Evaluation Foundation (Workstream B)
+
+Branch `agents/physical-model-weather-wind` starts **stacked on Workstream A**.
+A must merge before B can be promoted; these changes do not merge either branch.
+This first slice is a local cache-import and replay workflow, **not an automatic
+historical weather downloader**. No Strava calls, route uploads or external
+weather requests are made. Provider download scheduling, credentials/billing,
+rate-limit handling and consent/privacy review remain pending.
+
+### Provider contract and provenance
+
+The initial supported response format is Open-Meteo's historical ERA5 product:
+0.25-degree (~25 km) spatial resolution, hourly UTC, 10 m wind, 2 m temperature/
+humidity, surface pressure, precipitation and optional gusts. ERA5 is explicitly
+selected rather than a changing best-match model. Reviewed provider references:
+
+- https://open-meteo.com/en/docs/historical-weather-api
+- https://open-meteo.com/en/terms
+
+The free endpoint is noncommercial only; as reviewed on 2026-12-01 it permits
+<10,000 calls/day, 5,000/hour and 600/minute. Commercial use needs a suitable
+subscription. Data attribution is CC BY 4.0: Open-Meteo and ECMWF/Copernicus
+ERA5. Do not assume the deployed application's use qualifies as noncommercial.
+No provider credentials are required or stored by the importer.
+
+Import an **already downloaded, authorized** raw response and its request:
+
+```bash
+.venv/bin/python tools/physical_model/weather_cache.py \
+  --response /local/path/response.json \
+  --request /local/path/request.json \
+  --retrieved-at 2026-12-01T16:00:00Z \
+  --cache-dir /local/path/weather_cache
+```
+
+The local request JSON must specify `latitude`, `longitude`, ISO `start_date`/
+`end_date`, `models: "era5"`, `timezone: "UTC"`, `timeformat: "unixtime"`,
+`wind_speed_unit: "ms"` and the following comma-separated `hourly` variables:
+`wind_speed_10m,wind_direction_10m,wind_gusts_10m,temperature_2m,surface_pressure,relative_humidity_2m,precipitation`.
+Request enough hours to bracket every activity sample, including UTC date
+boundaries. Responses must match that request and use expected units.
+
+Cache entries are keyed by canonical-request SHA-256 and finalized atomically.
+The exact raw response, request, normalized hourly CSV, retrieval time, source
+time span, grid resolution, model, provider elevation, attribution and checksums
+are retained outside the repository. Identical reimports resume without
+rewriting; changed successful responses and corrupt caches are rejected.
+Nonoverlapping time batches at one grid location can be combined; overlapping
+duplicate timestamps must be resolved explicitly, not silently replaced.
+
+### Direction-aware replay
+
+```bash
+.venv/bin/python tools/physical_model/evaluate_weather.py \
+  --lock-dir /local/path/grade_cohorts_locked \
+  --annotations /local/path/grade_cohorts_locked/annotations.csv \
+  --cache-dir /local/path/weather_cache \
+  --output-dir /local/path/weather_evaluation
+```
+
+- Rechecks locked cohorts, cached weather and raw streams; keeps holdout closed.
+- Uses the same 40 m grade kernel, rider parameters and recorded power.
+- Converts meteorological **wind-from** direction into east/north air-flow
+  vectors before interpolation. Incoming GPS intervals determine rider bearing.
+- Interpolates vectors/temperature/pressure/humidity in time and uses
+  inverse-distance-squared blending across grid locations. It refuses temporal
+  extrapolation or bracketing gaps >2 hours and ignores grid points >50 km away.
+- Retains wind vectors, speed/from-direction, crosswind, relative along-course
+  air speed and source IDs. Only the along-course component affects drag; there
+  is no speculative yaw/CdA behavior.
+- Treats precipitation as the provider hour's preceding-hour accumulation, not
+  an instantaneous interpolated rate; gust context uses the bracketing maximum.
+- Computes moist-air density from surface pressure in Pa, temperature and RH.
+  Surface pressure is not altitude-corrected twice. Missing density remains
+  unavailable unless `--fallback-density 1.225` is explicitly supplied; every
+  fallback sample is marked. Missing wind never becomes zero wind.
+- Calls replay with weather explicitly enabled. Default application/replay paths
+  retain their previous zero-wind/fixed-density behavior. Both steady and dynamic
+  kernels use signed longitudinal relative-air drag, including a tailwind faster
+  than the rider.
+
+Outputs distinguish `baseline_full`, `baseline_matched`, `wind_only` and
+`weather`. **Compare weather against baseline_matched**: it resets state on the
+same missing-weather intervals, so lower coverage cannot masquerade as better
+model accuracy. Coverage/failures and weather gaps remain in every summary.
+No matching weather at all is an explicit error, with segment diagnostics saved.
+
+Activity-weighted summaries are stratified by locked cohort, split, manual
+weather, derived weather and surface. Derived labels (`calm` <3 m/s, moderate,
+`strong_or_gusty` >=8 m/s wind or >=10 m/s gust, wet, mixed, unavailable) do not
+overwrite manual annotations or establish paved-road eligibility.
+Reports pair speed/power/grade/time-error/headwind plots with the separate
+segment/whole-route maps. Selection uses baseline-error quartiles and the worst
+weather regression/failure, not the best gains. Reports retain exact private
+segment GPS and must remain local.
+
+Limitations: 10 m grid wind is not rider-height wind, local shelter, cornering
+or gust timing; grid surface pressure reflects provider elevation. Cache source
+times/resolution must accompany any claim. This batch has synthetic end-to-end
+validation only: **no measured improvement on the athlete archive is claimed**.
+Calm-paved and high-wind-paved acceptance gates require real authorized weather
+cache inputs, confirmed surface annotations and activity-level validation.
+Do not fit universal parameters from the current single-rider archive.

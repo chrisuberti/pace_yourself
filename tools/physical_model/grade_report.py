@@ -67,6 +67,8 @@ def select_representatives(results: pd.DataFrame) -> list[tuple[str, pd.Series]]
 
 def build_segment_figure(
     full: pd.DataFrame, member: pd.Series, optimizer: CourseOptimizer, label: str,
+    *,
+    include_weather: bool = False,
 ) -> plt.Figure:
     start, end = int(member["start_index"]), int(member["end_index"])
     corrected = preprocess_activity_grade(full, window_m=40)
@@ -76,12 +78,25 @@ def build_segment_figure(
     steady, steady_summary = replay_recorded_power_steady_state(optimizer, chunk)
     dynamic, dynamic_summary = replay_recorded_power_dynamic(optimizer, chunk)
     candidate, candidate_summary = replay_recorded_power_dynamic(optimizer, fixed)
+    weather_replay = None
+    weather_summary = None
+    if include_weather:
+        weather_replay, weather_summary = replay_recorded_power_dynamic(
+            optimizer, fixed, use_weather=True)
+        matched_zero = fixed.copy()
+        available = np.isfinite(
+            matched_zero[["wind_tailwind_mps", "air_density_kg_m3"]]).all(axis=1)
+        matched_zero["wind_tailwind_mps"] = np.where(available, 0.0, np.nan)
+        matched_zero["air_density_kg_m3"] = np.where(available, 1.225, np.nan)
+        candidate, candidate_summary = replay_recorded_power_dynamic(
+            optimizer, matched_zero, use_weather=True)
     with plt.style.context("dark_background"):
-        figure = plt.figure(figsize=(21, 12), layout="constrained")
+        rows = 5 if include_weather else 4
+        figure = plt.figure(figsize=(21, 14 if include_weather else 12), layout="constrained")
         figure.get_layout_engine().set(w_pad=0.15, h_pad=0.15, wspace=0.08, hspace=0.06)
-        grid = figure.add_gridspec(4, 3, width_ratios=(1.7, 1, 0.65))
+        grid = figure.add_gridspec(rows, 3, width_ratios=(1.7, 1, 0.65))
         axes = [figure.add_subplot(grid[0, 0])]
-        axes.extend(figure.add_subplot(grid[i, 0], sharex=axes[0]) for i in range(1, 4))
+        axes.extend(figure.add_subplot(grid[i, 0], sharex=axes[0]) for i in range(1, rows))
         route = figure.add_subplot(grid[:, 1])
         overview = figure.add_subplot(grid[:2, 2])
         information = figure.add_subplot(grid[2:, 2])
@@ -92,10 +107,14 @@ def build_segment_figure(
         for replay, name, color in (
             (steady, "Steady/raw grade", "#ffa657"),
             (dynamic, "Momentum/raw grade", "#d2a8ff"),
-            (candidate, "Momentum/40 m grade", identity),
+            (candidate, "Momentum/40 m matched" if include_weather else "Momentum/40 m grade", identity),
         ):
             axes[0].plot(distance, replay["predicted_speed"] * 3.6, label=name, color=color)
         axes[0].set_ylabel("Speed (km/h)")
+        if weather_replay is not None:
+            axes[0].plot(
+                distance, weather_replay["predicted_speed"] * 3.6,
+                label="Momentum/40 m + weather", color="#6ee7a0")
         axes[0].legend(fontsize=8, loc="upper left")
         axes[1].step(distance, chunk["watts"], where="post", color="#ffd866")
         axes[1].set_ylabel("Power (W)")
@@ -113,6 +132,16 @@ def build_segment_figure(
         axes[3].axhline(0, color="gray", linewidth=0.7)
         axes[3].set_ylabel("Cumulative error (s)\nmodeled intervals only")
         axes[3].set_xlabel("Distance along evaluated segment (km)")
+        if weather_replay is not None:
+            errors = (
+                weather_replay["predicted_time"] - weather_replay["delta_time"]
+            ).where(weather_replay["evaluation_status"].eq("eligible"))
+            axes[3].plot(distance, errors.cumsum(), color="#6ee7a0")
+            axes[3].set_xlabel("")
+            axes[4].plot(distance, fixed["headwind_mps"], color="#6ee7a0")
+            axes[4].axhline(0, color="gray", linewidth=0.7)
+            axes[4].set_ylabel("Headwind (m/s)\nnegative = tailwind")
+            axes[4].set_xlabel("Distance along evaluated segment (km)")
         for axis in axes:
             axis.grid(alpha=0.18)
         coordinates = np.asarray(full["latlng"].tolist(), dtype=float)
@@ -162,6 +191,12 @@ def build_segment_figure(
         coverages = "/".join(
             f"{100 * summary['distance_coverage']:.1f}%"
             for summary in (steady_summary, dynamic_summary, candidate_summary))
+        weather_note = ""
+        if weather_summary is not None:
+            weather_note = (
+                f"Weather coverage: {100 * weather_summary['distance_coverage']:.1f}%\n"
+                "10 m grid wind; no shelter model\n\n"
+            )
         figure.suptitle(
             f"{label} | activity {int(member['activity_id'])}, segment {int(member['segment_number'])}",
             fontsize=14,
@@ -171,8 +206,10 @@ def build_segment_figure(
             f"Weather: {member['weather_cohort']}\nSurface: {member['surface_cohort']}\n\n"
             "Distance coverage\nsteady / momentum / 40 m:\n"
             f"{coverages}\n\n"
+            f"{weather_note}"
             "Offline GPS traces\nNo basemap or tile requests\n\n"
-            "Wind, braking and surface\nresistance are unmodeled.\n\n"
+            f"{'Braking and surface' if include_weather else 'Wind, braking and surface'}\n"
+            "resistance are unmodeled.\n\n"
             "PRIVATE LOCAL RESEARCH\nExact segment GPS; do not share.",
             transform=information.transAxes, va="top", fontsize=10, linespacing=1.5,
         )

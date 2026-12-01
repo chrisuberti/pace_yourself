@@ -350,6 +350,38 @@ Progress 2026-12-01, production grade integration and plot layout:
   12 database-dependent tests skipped; layout checks assert map/text/legend
   bounds do not overlap.
 
+Progress 2026-12-01, Workstream B local weather foundation:
+- Workstream A is published as `agents/physical-model-grade-cohorts` at
+  `7342314`. Weather work is on a separate stacked
+  `agents/physical-model-weather-wind` branch; neither has been auto-merged.
+  Promotion of B still depends on A merging.
+- Added local immutable Open-Meteo ERA5 response import with canonical request
+  keys, raw/normalized checksums, model/provider resolution, retrieval/source
+  times and attribution. Imports are atomic and resumable without replacing
+  successful responses. No network downloader or athlete-location transmission
+  is enabled; provider billing/usage and privacy gates remain open.
+- Added wind-from -> east/north conversion, temporal vector interpolation,
+  distance-weighted spatial interpolation, incoming-interval rider bearings,
+  headwind/tailwind/crosswind context, and surface-pressure/temperature/RH air
+  density. Missing data is explicit; fixed density requires a reported opt-in.
+- Steady and dynamic replay can explicitly apply per-step weather inputs.
+  Signed relative-air drag handles even a tailwind faster than the rider.
+  Ordinary replay/application defaults remain unchanged; no yaw/shelter CdA,
+  resistance fitting or universal parameter updates.
+- Added cached-weather development-cohort comparison with matched zero-wind
+  coverage/state resets, activity-weighted context strata, immutable snapshots,
+  reproducibility hashes and paired headwind/physics/map reports. Holdout
+  activities remain unopened; no coverage is an explicit failed experiment.
+- Validation: 64 focused weather/grade/momentum tests and 250 full-suite tests
+  pass; 12 database-dependent tests skipped. End-to-end weather reports are
+  validated with synthetic data only. **No real-ride weather improvement is
+  claimed** until authorized local historical responses and confirmed paved
+  annotations exist.
+- Remaining B work: reviewed provider acquisition/batching and rate limits,
+  authorized weather-cache population, empirical high-wind versus calm paved
+  comparisons, coverage/failure acceptance and provider-elevation uncertainty.
+  Full-history enrichment remains local-only, never an MVP rerun operation.
+
 ### Outstanding Deployment Requirements and Decisions
 
 Requirements before a multi-user deployment:

@@ -380,9 +380,26 @@ def preprocess_activity_grade(
     return result
 
 
+def _apply_replay_weather(replay: pd.DataFrame, use_weather: bool) -> None:
+    if not use_weather:
+        return
+    columns = ["wind_tailwind_mps", "air_density_kg_m3"]
+    missing = sorted(set(columns).difference(replay.columns))
+    if missing:
+        raise ValueError(f"Missing replay weather columns: {', '.join(missing)}")
+    invalid = (
+        ~np.isfinite(replay[columns]).all(axis=1)
+        | replay["air_density_kg_m3"].le(0)
+    )
+    replay.loc[replay["evaluation_status"].eq("eligible") & invalid,
+               "evaluation_status"] = "weather_unavailable"
+
+
 def replay_recorded_power_steady_state(
     optimizer: CourseOptimizer,
     samples: pd.DataFrame,
+    *,
+    use_weather: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, float]]:
     """Replay valid powered samples through the steady-state speed model.
 
@@ -444,6 +461,7 @@ def replay_recorded_power_steady_state(
         "evaluation_status",
     ] = "coasting_requires_dynamic_model"
 
+    _apply_replay_weather(replay, use_weather)
     eligible = replay["evaluation_status"] == "eligible"
     for index, row in replay.loc[eligible].iterrows():
         try:
@@ -452,6 +470,8 @@ def replay_recorded_power_steady_state(
                 float(row["gradient"]),
                 altitude=float(row["altitude"]),
                 allow_fallback=False,
+                wind=float(row["wind_tailwind_mps"]) if use_weather else 0.0,
+                air_density=float(row["air_density_kg_m3"]) if use_weather else 1.225,
             )
         except Exception as error:
             replay.at[index, "evaluation_status"] = "physics_solver_failed"
@@ -503,6 +523,8 @@ def replay_recorded_power_steady_state(
         "failed_samples": float(
             (replay["evaluation_status"] == "physics_solver_failed").sum()
         ),
+        "weather_unavailable_samples": float(
+            replay["evaluation_status"].eq("weather_unavailable").sum()),
     }
     return replay, summary
 
@@ -510,6 +532,8 @@ def replay_recorded_power_steady_state(
 def replay_recorded_power_dynamic(
     optimizer: CourseOptimizer,
     samples: pd.DataFrame,
+    *,
+    use_weather: bool = False,
 ) -> tuple[pd.DataFrame, dict[str, float]]:
     """Replay recorded power with continuous speed inside moving-data blocks."""
     required = {
@@ -557,6 +581,7 @@ def replay_recorded_power_dynamic(
         "evaluation_status",
     ] = "missing_measurement"
 
+    _apply_replay_weather(replay, use_weather)
     current_speed = None
     previous_eligible = False
     for index, row in replay.iterrows():
@@ -577,6 +602,8 @@ def replay_recorded_power_dynamic(
                     gradient=float(row["gradient"]),
                     distance=float(row["delta_distance"]),
                     initial_speed=float(current_speed),
+                    wind=float(row["wind_tailwind_mps"]) if use_weather else 0.0,
+                    air_density=float(row["air_density_kg_m3"]) if use_weather else 1.225,
                 )
             )
         except ValueError as error:
@@ -631,5 +658,7 @@ def replay_recorded_power_dynamic(
         "failed_samples": float(
             (replay["evaluation_status"] == "dynamic_simulation_failed").sum()
         ),
+        "weather_unavailable_samples": float(
+            replay["evaluation_status"].eq("weather_unavailable").sum()),
     }
     return replay, summary

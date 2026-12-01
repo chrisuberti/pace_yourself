@@ -114,12 +114,15 @@ class CourseOptimizer:
 
     def _speed_for_power(self, power: float, gradient: float,
                          wind: float = 0, altitude: float = 0,
-                         allow_fallback: bool = True) -> float:
+                         allow_fallback: bool = True,
+                         air_density: float = 1.225) -> float:
         """Calculate steady-state speed with the configured rider physics."""
+        if not np.isfinite(air_density) or air_density <= 0 or not np.isfinite(wind):
+            raise ValueError("Air density must be finite/positive and wind finite")
         try:
             speed_calc = calculate_speed_and_plot(
                 power, gradient=gradient, v_wind=wind, altitude=altitude,
-                mass=self.mass, CdA=self.cda, Crr=self.crr,
+                mass=self.mass, CdA=self.cda, Crr=self.crr, rho=air_density,
             )
             return speed_calc['speed_mps']
         except Exception:
@@ -2054,8 +2057,11 @@ class CourseOptimizer:
         distance: float,
         initial_speed: float,
         wind: float = 0.0,
+        air_density: float = 1.225,
     ) -> Tuple[float, float, float]:
         """Integrate one constant-power/grade distance step through time."""
+        if not np.isfinite(air_density) or air_density <= 0 or not np.isfinite(wind):
+            raise ValueError("Air density must be finite/positive and wind finite")
         if distance < 0:
             raise ValueError("distance step cannot be negative")
         if distance == 0:
@@ -2077,6 +2083,7 @@ class CourseOptimizer:
                 Crr=self.crr,
                 rotational_mass=self.rotational_mass,
                 v_wind=wind,
+                rho=air_density,
                 max_drive_force=self.max_drive_force,
             )
             acceleration = dynamics["acceleration"]

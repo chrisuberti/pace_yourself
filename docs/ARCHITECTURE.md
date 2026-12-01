@@ -94,6 +94,19 @@ single runtime path.
   map tiles and remain private; masks on full-route endpoints do not make exact
   segment maps safe to publish. Weather/surface APIs remain separate subsequent
   workstreams, and a single-rider result cannot establish universal constants.
+- Workstream B begins as local-only weather-cache import and replay tooling.
+  `app/weather.py` normalizes wind vectors and interpolates conditions in space/
+  time, projects incoming GPS bearings, and computes moist-air density from
+  surface pressure without an extra altitude correction. Replay uses per-step
+  wind/density only with explicit `use_weather=True`; no UI network path or
+  default rider parameter changes are introduced.
+- `weather_cache.py` imports authorized, already-downloaded Open-Meteo ERA5
+  hourly responses into immutable, checksummed local entries with model,
+  resolution, retrieval/source timestamps and attribution. It sends no requests
+  or athlete locations. The weather evaluator keeps holdout closed and compares
+  against a zero-wind baseline with identical missing-weather resets, reporting
+  coverage/failures separately. Real-weather acquisition and archive-level
+  acceptance remain pending, not inferred from synthetic tests.
 
 ### Recurring Terrain Clustering
 - `Course.preview_clustering_segmentation()` and `Course.auto_segmentation()`

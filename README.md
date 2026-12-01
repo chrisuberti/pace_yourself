@@ -2,6 +2,34 @@
 
 Cycling performance optimization with Streamlit, Strava integration, and physics-based pacing simulation.
 
+## React Design Previews (New Frontend)
+The selected rebuild stack is React + TypeScript with Vite, with FastAPI planned
+around the existing Python engine. **Design approval comes first:** `frontend/`
+currently contains three working, interactive mockups, not an API-connected
+replacement for Streamlit.
+
+With Node.js 22.12+:
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+Open the printed local URL and switch between **Route Studio**, **Field Notes**,
+and **Course Room**. Direct links use `#studio`, `#fieldnotes`, and `#courseroom`.
+Try selecting map/profile markers, changing a demo course or rider, inspecting
+stale-plan behavior, and exporting a clearly labeled synthetic CSV.
+
+```bash
+npm run build  # TypeScript checks and production frontend bundle
+npm test       # Focused fixture/state/export tests
+```
+
+All routes, maps, targets, and timings in these examples are synthetic.
+The previews do not read `.env`, connect to Strava, call the Python optimizer,
+or save accounts/results. Rider editing scales demonstration targets, not a
+physics prediction. The app uses original SVG maps with no external map tiles,
+fonts, analytics, or runtime network calls beyond the local Vite server.
+
 ## Current Runtime (Canonical)
 - Entry point: `main.py`
 - App shell: `pages_vibe/01_Race_Lab.py`

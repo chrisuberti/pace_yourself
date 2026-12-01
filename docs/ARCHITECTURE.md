@@ -1,5 +1,22 @@
 # Architecture (Condensed)
 
+## Frontend Rebuild (Design Preview Stage)
+The owner selected React + TypeScript with Vite for a genuine custom frontend,
+not a Streamlit reskin. `frontend/` contains three working Atelier + Contour
+layout studies: Route Studio, Field Notes, and Course Room. React owns local
+preview state and linked schematic map/profile/advice selection. Native dialogs
+hold draft demo inputs; applying inputs marks the previous preview stale until
+an explicit update. Demo CSV export follows the displayed snapshot and labels
+its synthetic origin and stale/current state.
+
+These are synthetic frontend prototypes only. No FastAPI endpoints, Strava
+connection, persistence, production course ingestion, or real optimization are
+connected. Vite builds a static bundle; original SVG graphics need no external
+tiles or font services. The intended next integration boundary is FastAPI around
+the existing Python core, with deployment/auth/job-state contracts to be
+implemented and validated separately. The Streamlit runtime below remains the
+functional reference, not the architecture of the new React screens.
+
 ## System Overview
 Pace Yourself is a Streamlit application for cycling course optimization. The
 active product architecture uses a tab-styled workflow navigator centered on a

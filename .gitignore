@@ -1,4 +1,8 @@
 .streamlit/secrets.toml
+node_modules/
+*.tsbuildinfo
+/frontend/test-results/
+/frontend/playwright-report/
 
 # macOS
 .DS_Store

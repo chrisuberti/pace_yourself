@@ -1,6 +1,6 @@
 # MVP Status (Operational Source of Truth)
 
-Last updated: 2026-11-30
+Last updated: 2026-12-01
 
 ## Goal
 Deliver an MVP in 3-4 weeks with one canonical app path and staged legacy deprecation.
@@ -48,14 +48,19 @@ priorities, acceptance criteria, blockers, and execution updates belong here.
 ## Current Decisions
 - Continue development in pages_vibe path
 - Keep all notebooks
-- Keep Streamlit through the MVP and reevaluate the UI framework afterward
+- Keep Streamlit as the functioning reference while the custom frontend is
+  reviewed and rebuilt
+- Revised 2026-12-01: proceed toward a genuine React + TypeScript + Vite
+  frontend with a FastAPI integration boundary. Review working React design
+  mockups first; keep Streamlit as the functional reference during migration.
 - Use this file as the only active implementation workplan
 
 ## Active Priority
-**Next implementation phase:** MVP Streamlit UX Workplan, Phase 5 - MVP
-Validation and Migration Decision, including the Atelier + Contour workplan
-below. Implement the rider-first results slice before broader visual changes;
-production gates and external-user checks remain required.
+**Next review gate:** compare the three working React + TypeScript + Vite
+mockups, select/refine the Atelier + Contour composition, then proceed to the
+FastAPI integration work. The Streamlit result slice is already implemented as
+a functional reference. Production gates and external-user checks remain
+required; the mockups do not establish backend feature parity.
 
 | Phase | Status |
 |---|---|
@@ -378,20 +383,51 @@ Current official references:
 ## MVP Streamlit UX Workplan
 
 ### Platform Decision
-Keep Streamlit for the MVP. It remains the fastest way to deliver the current
-Python-heavy workflow without introducing a separate frontend and API contract.
-Re-evaluate NiceGUI, Dash, or FastAPI + React after the MVP based on observed
-UX limits, deployment needs, and whether the app becomes multi-user.
+**Revised by owner direction, 2026-12-01:** rebuild the frontend with React +
+TypeScript + Vite, using Atelier's approachable coaching and Contour's map-first
+workspace. The previous Streamlit-native result slice is a functioning reference,
+not completion of the requested frontend rebuild.
 
-Streamlit's constraints are understood:
+**Immediate review gate:** working React mockups first, before backend migration.
+`frontend/` provides three distinct compositions:
+- **Route Studio:** a compact navigation rail, prominent map with section cards,
+  a coordinated coaching panel, and a pacing timeline.
+- **Field Notes:** an editorial rider briefing, arched course illustration,
+  memorable riding rules, and a supporting profile.
+- **Course Room:** an immersive map workspace with a floating briefing,
+  selected-section callout, docked profile, and explicit mobile map/briefing views.
+
+All three share local, synthetic data and interactive map/profile/card selection.
+Course/rider dialogs preserve draft versus applied inputs, explicit preview
+updates, previous-plan warnings, and synthetic CSV provenance. No real API,
+Strava, account, persistence, or optimization connection is implied. Their timing
+figures remain illustrative after edits; mock target scaling is not physics.
+
+After design approval, the intended backend is FastAPI around existing Python
+domain code, with explicit job status, server-side user/session ownership, and
+validated persistence/OAuth behavior. Do not port Streamlit session orchestration
+into API routes or call the mockups production-ready. No backend migration is
+part of this mockup-first step.
+
+Mockup validation: TypeScript checks and the Vite production build pass; seven
+focused fixture/snapshot/export tests pass. Real-browser checks covered all
+three layouts at 1440px, 768px, and 390px, including pointer-linked map/profile
+selection with no horizontal page overflow. Keyboard navigation, native dialog
+focus, draft cancellation, stale snapshots, explicit updates, actual demo CSV
+download, and the mobile map/briefing switch passed. No external runtime
+requests or browser exceptions were observed. This is prototype validation,
+not an accessibility certification or production-readiness claim.
+
+The motivation for replacing Streamlit's UI layer:
 - Each interaction reruns the script from top to bottom.
 - Widget state and domain state can become entangled.
 - Fine-grained layouts, transitions, routing, modals, responsive behavior, and
   asynchronous work are limited.
 - Broad tabs tend to feel like notebook controls instead of a guided workflow.
 
-The MVP response is to design around those constraints rather than migrate the
-UI framework now.
+The existing Streamlit workflow remains available while the new design is
+evaluated. Earlier Streamlit phases and validation below describe that reference
+implementation; they do not establish React/API feature parity.
 
 ### Selected Design Direction: Atelier + Contour (2026-11-30)
 
@@ -404,10 +440,11 @@ hierarchy, and calm styling; Contour supplies the map-first workspace and
 coordinated route/profile exploration. The map is the main explanation surface,
 not decoration beside a metrics dashboard.
 
-This workplan is part of Phase 5, not a completed application redesign, approved
-framework migration, or change to the canonical four-step workflow. The rendered
-concepts are illustrative prototypes, not optimizer output or completed user
-research. The three-step concept navigation is not approved application behavior.
+This workplan began as a Phase 5 Streamlit refinement. The owner subsequently
+approved a custom frontend rebuild, then requested working React examples before
+implementation proceeds further. The concepts use synthetic data, not optimizer
+output or completed user research. Backend integration and a final workflow
+navigation choice remain pending approval of the new frontend direction.
 
 Required information hierarchy:
 1. **What to do:** two or three concise, course-specific takeaways, for example
@@ -436,7 +473,7 @@ Public design references, interpreted rather than copied:
 - [VeloViewer](https://veloviewer.com/): borrow memorable course silhouettes and
   climb landmarks, not its entire analytical density.
 
-### Atelier + Contour UI Workplan
+### Atelier + Contour UI Workplan (Streamlit Reference Slice)
 
 #### Screen Composition
 
@@ -553,7 +590,7 @@ Acceptance checks for the rider usability pass:
 - [ ] Non-improving strategies and courses without meaningful terrain changes
   receive truthful explanations, not fabricated positive coaching.
 
-Out of scope for this workplan: weather ingestion/forecasting, new wind modeling,
+Out of scope for the Streamlit reference slice: weather ingestion/forecasting, new wind modeling,
 route editing, social feeds, saved-plan-library expansion, new export formats,
 and framework migration. Real course data replaces prototype fixtures during
 implementation; a selected visual direction is not evidence of deployment or
@@ -570,7 +607,7 @@ The map uses the chosen detailed simulation's GPS, not the current course frame.
 The slower variable strategy is never presented as the recommended faster plan;
 CSV export follows the recommendation and identifies both strategy and input status.
 
-Review scope: Streamlit-native result composition and supported light/dark theme
+Completed reference scope: Streamlit-native result composition and supported light/dark theme
 settings; no custom DOM/CSS overrides, new dependencies, physics changes, or
 Strava requests. The existing detailed comparison, assumptions, and labeled CSV
 export remain available. Direct map clicking, broader setup-screen restructuring,

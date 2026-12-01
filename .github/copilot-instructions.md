@@ -11,7 +11,12 @@
 - The project uses Strava API for activity data integration
 - Persistence: PostgreSQL for auth, rider, course, segmentation, and result stores. Rider/result ownership, explicit shared/private course policy, and SQLite backfill validation remain deployment gates.
 - Entry point: `main.py` (run with `streamlit run main.py`)
-- Development target: pages_vibe runtime path (legacy paths are reference-only)
+- Functional reference: pages_vibe runtime path; the approved custom frontend starts with design previews under `frontend/`. Legacy paths remain reference-only.
+
+## Frontend Rebuild Decision
+- The owner selected a genuine React + TypeScript + Vite frontend blending Atelier-style rider coaching with Contour's map-first layout. Do not treat another Streamlit theme/layout pass as the requested rebuild.
+- `frontend/` currently contains synthetic, interactive design previews for approval. Keep fixtures and demo exports explicitly labeled; do not imply that OAuth, persistence, real routes, or optimizer integration are implemented.
+- FastAPI around the existing Python domain engine is the intended integration boundary after design approval. Streamlit remains the functioning reference during migration; never import Streamlit orchestration into the new frontend/API.
 
 ## Architecture & Key Modules
 - **`app/optimization.py`** - `CourseOptimizer` class: race simulation, constant power optimization, pacing analysis

@@ -66,6 +66,13 @@ single runtime path.
   excludes non-device-power and matched group rides from primary calibration,
   and reports modeled coverage and failures rather than silently filling invalid
   samples.
+- Full-history activity ingestion, archival, replay, and segmentation live under
+  `tools/physical_model/`. They are tracked local-development utilities and are
+  not imported or exposed by the MVP Streamlit runtime. Athlete data and derived
+  datasets remain outside the repository.
+- Consented rider datasets may improve and validate the universal physical
+  model. Rider- or bike-specific calibration remains a separate overlay and
+  never silently changes universal defaults.
 
 ### Recurring Terrain Clustering
 - `Course.preview_clustering_segmentation()` and `Course.auto_segmentation()`

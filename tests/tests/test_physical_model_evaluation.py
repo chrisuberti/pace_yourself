@@ -1,5 +1,8 @@
 """Contracts for recorded-activity physical-model evaluation."""
 
+import gzip
+import json
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -9,10 +12,13 @@ from app.physical_model_evaluation import (
     build_activity_stream_frame,
     build_activity_manifest,
     classify_activity,
+    build_clean_activity_segments,
     replay_recorded_power_dynamic,
     replay_recorded_power_steady_state,
+    summarize_activity_streams,
 )
 from app.strava_calls import ACTIVITY_STREAM_KEYS
+from tools.physical_model.fetch_activity_streams import _write_raw_streams
 
 
 def _activity(**overrides):
@@ -117,6 +123,62 @@ class TestActivityStreams:
 
         with pytest.raises(ValueError, match="not aligned"):
             build_activity_stream_frame(streams)
+
+    def test_summarizes_replay_readiness_without_retaining_streams(self):
+        frame = build_activity_stream_frame(_streams())
+
+        summary = summarize_activity_streams(frame)
+
+        assert summary["sample_count"] == 4
+        assert summary["duration_s"] == 3
+        assert summary["distance_m"] == 25
+        assert summary["power_coverage"] == 1
+        assert summary["required_stream_coverage"] == 1
+        assert summary["zero_power_fraction"] == pytest.approx(0.25)
+
+    def test_writes_complete_compressed_raw_stream_payload(self, tmp_path):
+        streams = _streams()
+
+        output = _write_raw_streams(
+            streams,
+            activity_id=123,
+            raw_directory=tmp_path,
+        )
+
+        assert output == tmp_path / "123.json.gz"
+        assert not (tmp_path / "123.json.gz.tmp").exists()
+        with gzip.open(output, "rt", encoding="utf-8") as handle:
+            assert json.load(handle) == streams
+
+    def test_clean_segments_split_at_stops_and_time_gaps(self):
+        count = 242
+        streams = {
+            "time": list(range(count)),
+            "distance": [index * 10 for index in range(count)],
+            "latlng": [[45, -122]] * count,
+            "altitude": [100.0] * count,
+            "velocity_smooth": [10.0] * count,
+            "watts": [200.0] * count,
+            "moving": [True] * count,
+            "grade_smooth": [0.0] * count,
+            "cadence": [85.0] * count,
+            "heartrate": [130.0] * count,
+        }
+        streams["moving"][121] = False
+        frame = build_activity_stream_frame(streams)
+
+        segments = build_clean_activity_segments(
+            frame,
+            target_distance_m=5000,
+            max_duration_s=300,
+            minimum_distance_m=500,
+            minimum_duration_s=60,
+        )
+
+        assert len(segments) == 2
+        assert segments["duration_s"].tolist() == [120.0, 119.0]
+        assert segments["distance_m"].tolist() == [1200.0, 1190.0]
+        assert segments.iloc[0]["end_index"] < segments.iloc[1]["start_index"]
 
 
 class TestSteadyStateReplay:

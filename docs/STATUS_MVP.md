@@ -218,6 +218,58 @@ Validation checkpoint 2026-10-25:
   review of the generated eligibility manifest, and stream replay for selected
   eligible rides. No Strava request runs implicitly during page rendering.
 
+Progress 2026-10-26, local authenticated activity discovery:
+- Confirmed this workstream is rebased on the latest `origin/master`; no
+  conflicts were required, so the current Race Lab UI remains intact.
+- Added local development tooling for activity summary classification, aligned
+  stream archival, replay, and clean-segment generation. Full-history ingestion
+  is intentionally not exposed by the MVP Streamlit runtime.
+- Primary eligibility currently requires a road `Ride`, device-recorded power,
+  minimum 5 km/15 minutes, and exactly one Strava-matched athlete. Missing
+  athlete count and group-like titles require review rather than being treated
+  as proof of drafting.
+- Activity manifests and all raw or derived athlete datasets remain local and
+  outside the repository.
+
+Progress 2026-10-29, archived-activity replay:
+- Retained complete aligned streams for all 243 eligible rides as checksummed,
+  compressed local files plus a second immutable tar archive. The archive
+  contains 1,236,875 samples and is independent of future Strava API access.
+- Replayed all 243 rides with zero activity-level failures using a baseline
+  88.5 kg system mass, CdA 0.32, Crr 0.004, 1.5 kg rotational-equivalent mass,
+  and a 0.25-second integration step.
+- Median speed MAE improved from 2.006 m/s for steady state to 1.137 m/s for
+  dynamic simulation (43.3% improvement); dynamic MAE was lower on 231/243
+  rides.
+- Median modeled-time bias changed from +10.11% (steady-state predictions slow)
+  to -6.74% (dynamic predictions fast). Dynamic absolute time error improved on
+  145/243 rides, indicating momentum is valuable but the current dynamic model
+  overcorrects and needs calibration rather than immediate production tuning.
+- Replay results and raw archives have SHA-256 manifests. Subsequent experiments
+  must use the local archive and must not refetch or overwrite raw streams.
+- Built 5,057 stop-free analysis segments across all 243 rides. Segments split
+  on stopped/non-moving samples, missing data, time/GPS gaps, and speed below
+  1 m/s, then cap at 2 km or 5 minutes with minimum 500 m/60 seconds.
+  The catalog retains 8,857.6 km (95.9% of eligible ride distance) and 291.8
+  hours. Every ride contributes at least one segment. Terrain distribution is
+  2,511 flat, 998 gentle climb, 500 climb, 281 steep climb, 511 gentle descent,
+  and 256 descent segments.
+- Product strategy: use additional consented full-activity datasets to test and
+  improve universal physics across riders. Weight riders and activities so one
+  high-volume athlete cannot dominate defaults. Keep personalized rider/bike
+  calibration as an optional overlay with its own confidence and holdout tests.
+
+Progress 2026-10-29, PR-ready local tooling boundary:
+- Moved the resumable manifest, raw-stream archival, replay, and segmentation
+  commands into tracked `tools/physical_model/` utilities. Raw stream archival
+  is mandatory and each file receives a SHA-256 value in the checkpoint.
+- Removed full-history activity discovery from the deployable Rider workspace.
+  The production UI and ordinary reruns cannot initiate this research workflow.
+- Reverified the preserved local stream backup, replay results, and clean
+  segment catalog checksums.
+- Validation passed with 54 focused tests and 208 full-suite tests against a
+  disposable PostgreSQL database.
+
 ### Outstanding Deployment Requirements and Decisions
 
 Requirements before a multi-user deployment:

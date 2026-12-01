@@ -19,6 +19,19 @@ GROUP_TITLE_TERMS = (
     "paceline",
     "pace line",
 )
+ACTIVITY_MANIFEST_COLUMNS = (
+    "activity_id",
+    "name",
+    "start_date",
+    "sport_type",
+    "distance_m",
+    "moving_time_s",
+    "device_watts",
+    "athlete_count",
+    "eligibility_status",
+    "exclusion_reasons",
+    "review_flags",
+)
 
 
 @dataclass(frozen=True)
@@ -109,7 +122,7 @@ def build_activity_manifest(
             "exclusion_reasons": "; ".join(decision.reasons),
             "review_flags": "; ".join(decision.review_flags),
         })
-    return pd.DataFrame(rows)
+    return pd.DataFrame(rows, columns=ACTIVITY_MANIFEST_COLUMNS)
 
 
 def build_activity_stream_frame(
@@ -145,6 +158,144 @@ def build_activity_stream_frame(
     return frame
 
 
+def summarize_activity_streams(samples: pd.DataFrame) -> dict[str, float]:
+    """Reduce aligned activity streams to replay-readiness metrics."""
+    required = {
+        "time",
+        "distance",
+        "altitude",
+        "velocity_smooth",
+        "watts",
+        "moving",
+        "grade_smooth",
+    }
+    missing = sorted(required.difference(samples.columns))
+    if missing:
+        raise ValueError(f"Missing stream summary columns: {', '.join(missing)}")
+
+    sample_count = len(samples)
+    if sample_count == 0:
+        raise ValueError("Activity streams contain no samples")
+
+    time_values = pd.to_numeric(samples["time"], errors="coerce")
+    distance_values = pd.to_numeric(samples["distance"], errors="coerce")
+    watts = pd.to_numeric(samples["watts"], errors="coerce")
+    moving = samples["moving"].astype("boolean")
+    required_complete = samples[list(required)].notna().all(axis=1)
+
+    return {
+        "sample_count": float(sample_count),
+        "duration_s": float(time_values.max() - time_values.min()),
+        "distance_m": float(distance_values.max() - distance_values.min()),
+        "power_coverage": float(watts.notna().mean()),
+        "moving_coverage": float(moving.fillna(False).mean()),
+        "required_stream_coverage": float(required_complete.mean()),
+        "mean_recorded_power_w": float(watts.mean()),
+        "zero_power_fraction": float(watts.fillna(0).le(0).mean()),
+    }
+
+
+def build_clean_activity_segments(
+    samples: pd.DataFrame,
+    *,
+    target_distance_m: float = 2000.0,
+    max_duration_s: float = 300.0,
+    minimum_distance_m: float = 500.0,
+    minimum_duration_s: float = 60.0,
+    maximum_time_gap_s: float = 3.0,
+    maximum_distance_gap_m: float = 100.0,
+    minimum_speed_mps: float = 1.0,
+) -> pd.DataFrame:
+    """Split an activity into continuous, stop-free analysis chunks."""
+    required = {
+        "time",
+        "distance",
+        "altitude",
+        "velocity_smooth",
+        "watts",
+        "moving",
+        "grade_smooth",
+    }
+    missing = sorted(required.difference(samples.columns))
+    if missing:
+        raise ValueError(f"Missing segment columns: {', '.join(missing)}")
+
+    frame = samples.reset_index(drop=True).copy()
+    delta_time = frame["time"].diff()
+    delta_distance = frame["distance"].diff()
+    complete = frame[list(required)].notna().all(axis=1)
+    valid_sample = (
+        complete
+        & frame["moving"].fillna(False).eq(True)
+        & frame["velocity_smooth"].ge(minimum_speed_mps)
+    )
+    valid_step = (
+        valid_sample
+        & valid_sample.shift(1, fill_value=False)
+        & delta_time.gt(0)
+        & delta_time.le(maximum_time_gap_s)
+        & delta_distance.ge(0)
+        & delta_distance.le(maximum_distance_gap_m)
+    )
+
+    segments = []
+    segment_start = None
+    accumulated_time = 0.0
+    accumulated_distance = 0.0
+
+    def finalize(end_index: int) -> None:
+        nonlocal segment_start, accumulated_time, accumulated_distance
+        if (
+            segment_start is not None
+            and accumulated_distance >= minimum_distance_m
+            and accumulated_time >= minimum_duration_s
+        ):
+            chunk = frame.iloc[segment_start:end_index + 1]
+            segments.append({
+                "start_index": segment_start,
+                "end_index": end_index,
+                "sample_count": len(chunk),
+                "duration_s": accumulated_time,
+                "distance_m": accumulated_distance,
+                "start_time_s": float(chunk["time"].iloc[0]),
+                "end_time_s": float(chunk["time"].iloc[-1]),
+                "start_distance_m": float(chunk["distance"].iloc[0]),
+                "end_distance_m": float(chunk["distance"].iloc[-1]),
+                "mean_speed_mps": float(chunk["velocity_smooth"].mean()),
+                "start_speed_mps": float(chunk["velocity_smooth"].iloc[0]),
+                "end_speed_mps": float(chunk["velocity_smooth"].iloc[-1]),
+                "mean_power_w": float(chunk["watts"].mean()),
+                "zero_power_fraction": float(chunk["watts"].le(0).mean()),
+                "mean_grade_percent": float(chunk["grade_smooth"].mean()),
+                "grade_std_percent": float(chunk["grade_smooth"].std(ddof=0)),
+                "net_elevation_m": float(
+                    chunk["altitude"].iloc[-1] - chunk["altitude"].iloc[0]),
+            })
+        segment_start = None
+        accumulated_time = 0.0
+        accumulated_distance = 0.0
+
+    for index in range(1, len(frame)):
+        if not bool(valid_step.iloc[index]):
+            finalize(index - 1)
+            continue
+        if segment_start is None:
+            segment_start = index - 1
+        accumulated_time += float(delta_time.iloc[index])
+        accumulated_distance += float(delta_distance.iloc[index])
+        if (
+            accumulated_distance >= target_distance_m
+            or accumulated_time >= max_duration_s
+        ):
+            finalize(index)
+
+    finalize(len(frame) - 1)
+    result = pd.DataFrame(segments)
+    if not result.empty:
+        result.insert(0, "segment_number", range(1, len(result) + 1))
+    return result
+
+
 def replay_recorded_power_steady_state(
     optimizer: CourseOptimizer,
     samples: pd.DataFrame,
@@ -176,6 +327,7 @@ def replay_recorded_power_steady_state(
     replay["predicted_speed"] = np.nan
     replay["predicted_time"] = np.nan
     replay["evaluation_status"] = "eligible"
+    replay["simulation_error"] = None
 
     invalid_time = replay["delta_time"].isna() | (replay["delta_time"] <= 0)
     invalid_distance = (
@@ -210,12 +362,17 @@ def replay_recorded_power_steady_state(
 
     eligible = replay["evaluation_status"] == "eligible"
     for index, row in replay.loc[eligible].iterrows():
-        speed = optimizer._speed_for_power(
-            float(row["watts"]),
-            float(row["gradient"]),
-            altitude=float(row["altitude"]),
-            allow_fallback=False,
-        )
+        try:
+            speed = optimizer._speed_for_power(
+                float(row["watts"]),
+                float(row["gradient"]),
+                altitude=float(row["altitude"]),
+                allow_fallback=False,
+            )
+        except Exception as error:
+            replay.at[index, "evaluation_status"] = "physics_solver_failed"
+            replay.at[index, "simulation_error"] = str(error)
+            continue
         replay.at[index, "predicted_speed"] = speed
         replay.at[index, "predicted_time"] = (
             float(row["delta_distance"]) / speed
@@ -258,6 +415,9 @@ def replay_recorded_power_steady_state(
         "eligible_samples": float(modeled.sum()),
         "coasting_samples": float(
             (replay["evaluation_status"] == "coasting_requires_dynamic_model").sum()
+        ),
+        "failed_samples": float(
+            (replay["evaluation_status"] == "physics_solver_failed").sum()
         ),
     }
     return replay, summary

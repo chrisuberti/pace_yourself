@@ -30,6 +30,7 @@ single runtime path.
 - app/course.py
 - app/optimization.py
 - app/cycling_physics.py
+- app/physical_model_evaluation.py
 - app/rider.py
 - app/database.py
 - app/auth.py
@@ -42,22 +43,37 @@ single runtime path.
   `gradient_mean` and `distance_sum` use percentages and kilometers. Conversion
   follows the input schema, never a value's magnitude.
 - Optimization supports both constant power and variable pacing paths.
-- `CourseOptimizer` owns the canonical speed and W' transition kernels used by
-	segment optimization and granular result simulation.
+- `CourseOptimizer` owns the canonical steady-state speed, dynamic longitudinal,
+  and W' transition kernels. Segment optimization uses steady-state speed;
+  detailed result simulation carries speed continuously with bounded low-speed
+  drive force and rotational-equivalent mass.
 - Variable pacing uses a deterministic global-to-local search: differential
   evolution seeds low-dimensional terrain zones and constrained SLSQP refines
   all cluster powers. W' feasibility, a granular-simulation reserve, and
   nondecreasing power by average gradient are explicit constraints.
 - The canonical UI passes total system mass (rider plus bike), CdA, and Crr into
 	`CourseOptimizer`; legacy callers retain documented constructor defaults.
-- Segment and granular simulations may differ in resolution, but must use the
-	same rider physics and exponential W' recovery model.
+- Segment and detailed simulations intentionally differ in motion treatment:
+  segment optimization uses equilibrium speed while detailed simulation includes
+  acceleration and momentum. Both use the same rider mass, CdA, Crr, power, and
+  exponential W' recovery inputs.
 - Exact elapsed-time equality is not required when point-resolution and
   segment-average inputs use different discretizations. Kernel and rider-input
   parity are the contract; detailed simulation is the canonical final comparison
   layer.
 - Detailed simulation is the common comparison layer for final strategy
 	visualization.
+- Recorded-activity evaluation fetches one aligned set of Strava streams,
+  excludes non-device-power and matched group rides from primary calibration,
+  and reports modeled coverage and failures rather than silently filling invalid
+  samples.
+- Full-history activity ingestion, archival, replay, and segmentation live under
+  `tools/physical_model/`. They are tracked local-development utilities and are
+  not imported or exposed by the MVP Streamlit runtime. Athlete data and derived
+  datasets remain outside the repository.
+- Consented rider datasets may improve and validate the universal physical
+  model. Rider- or bike-specific calibration remains a separate overlay and
+  never silently changes universal defaults.
 
 ### Recurring Terrain Clustering
 - `Course.preview_clustering_segmentation()` and `Course.auto_segmentation()`

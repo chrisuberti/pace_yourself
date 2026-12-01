@@ -1,6 +1,6 @@
 # MVP Status (Operational Source of Truth)
 
-Last updated: 2026-10-16
+Last updated: 2026-10-25
 
 ## Goal
 Deliver an MVP in 3-4 weeks with one canonical app path and staged legacy deprecation.
@@ -127,6 +127,156 @@ terrain/optimizer, workflow, authentication, and PostgreSQL work is already
 represented on current master by the 2026-10-15 consolidation. There is no
 remaining branch-recovery or re-integration task. Historical test counts are
 evidence from their original worktrees, not current validation results.
+
+### Physical Model Accuracy Workstream
+
+Started 2026-10-25. The immediate objective is to measure and improve course-time
+accuracy using the authenticated rider's solo road activities with direct power
+data. Evaluation replays recorded power so physical-model errors remain separate
+from CP/W', pacing optimization, and rider-compliance errors.
+
+Current scope:
+- Fetch aligned activity streams for time, distance, location, altitude, speed,
+  power, moving state, grade, and optional cadence/heart rate.
+- Require device-recorded power and classify candidate road rides as solo,
+  likely group, or uncertain. `athlete_count > 1` excludes an activity from
+  primary calibration; secondary title and power/speed signals remain review
+  flags rather than definitive evidence.
+- Establish a steady-state recorded-power replay baseline with explicit data
+  quality and exclusion reasons.
+- Replace point-count-weighted segment grade with contiguous-occurrence
+  rise/run grade while retaining diagnostic grade statistics.
+- Add a time-domain acceleration/momentum simulation with continuous speed,
+  coasting, bounded low-speed traction, and configurable rotational-equivalent
+  mass. Keep the steady-state segment solver for optimization until the dynamic
+  path is validated.
+- Compare complete-ride time, signed bias, speed error, cumulative-time error,
+  terrain-band error, and transition error on activity-level calibration,
+  development, and holdout splits.
+
+Deferred as separate later work:
+- Weather, wind, and air density, which must be evaluated together.
+- Drivetrain efficiency. Applying efficiency would lengthen current predictions
+  and cannot explain the observed slow prediction bias.
+- Cornering, braking, and technical-descent speed constraints.
+
+Delivery batches:
+1. Evaluation foundation and gradient correction: aligned Strava streams,
+   eligibility manifest, steady-state replay, rise/run grade, and focused tests.
+2. Dynamic momentum kernel: force-based state transition, integration,
+   coasting/low-speed behavior, and numerical convergence tests.
+3. Activity-scale validation: whole-ride and terrain-transition residuals,
+   activity-level holdouts, and a documented default-parameter recommendation.
+4. Rider/setup calibration: only after momentum validation, evaluate CdA and Crr
+   from suitable solo intervals while retaining onboarding defaults.
+
+Acceptance gates:
+- No estimated-power or likely group activity enters primary calibration.
+- Every exclusion and stream-quality failure has an explicit reason.
+- Gradient aggregation conserves elevation change for each contiguous segment
+  occurrence, including irregularly spaced route points.
+- Dynamic flat constant-power simulation approaches the steady-state solution;
+  coasting and uphill decay remain finite and non-negative; smaller time steps
+  converge to stable course time.
+- Model changes must improve held-out activities, not only fitted rides, and
+  solver fallbacks or invalid samples must be visible in evaluation output.
+
+Progress 2026-10-25, Batch 1 foundation:
+- Added a single aligned Strava activity-stream boundary with explicit missing
+  and misaligned-stream failures. Optional streams retain index alignment.
+- Added auditable activity eligibility decisions. Primary calibration requires
+  a road ride, device-recorded power, minimum duration/distance, and exactly one
+  matched athlete; title-based group signals require review but do not claim
+  drafting as fact.
+- Added steady-state recorded-power replay with distance/time coverage, speed
+  error, signed modeled-time error, and per-sample status. Zero-power coasting
+  is explicitly reserved for the dynamic model rather than given a fabricated
+  equilibrium speed.
+- Segment grades now use net smoothed elevation change divided by traveled
+  distance for each aggregate/contiguous occurrence. The prior point mean is
+  retained as `gradient_point_mean` for diagnosis.
+- Targeted Batch 1 validation: 62 tests passed. Environment setup required a
+  local `.venv`; the available Python 3.9 cannot install the repository's
+  Streamlit 1.52 requirement, so only the non-UI dependencies needed by these
+  domain tests were installed.
+
+Progress 2026-10-25, Batch 2 momentum kernel:
+- Added a longitudinal force kernel for drive, aerodynamic, gravity, and rolling
+  forces. Rotational-equivalent mass affects acceleration without changing
+  climbing or rolling forces.
+- Detailed course simulation now integrates speed through distance with a
+  configurable maximum time step, bounded low-speed drive force, continuous
+  momentum across point boundaries, and explicit stall/integration failures.
+- Added dynamic recorded-power replay. It supports zero-power coasting, retains
+  speed within continuous moving-data blocks, reinitializes state after data or
+  stop gaps, and reports failed samples rather than substituting fallback speed.
+- Segment optimization remains on the existing steady-state solver; detailed
+  dynamic simulation remains the final strategy-comparison layer.
+- Focused physical-model validation: 73 tests passed, including equilibrium,
+  downhill coasting, uphill deceleration, rotational inertia, integration
+  convergence, momentum continuity, W' transition, stream alignment, activity
+  eligibility, and gradient conservation.
+
+Validation checkpoint 2026-10-25:
+- Canonical unit suite: 168 passed, 4 skipped.
+- Full available suite: 192 passed, 12 skipped. PostgreSQL-dependent checks
+  remain skipped without an isolated `PACE_TEST_DATABASE_URL`.
+- Final evaluation/API subset after adding the activity manifest: 30 passed.
+- The next operational step is an explicit authenticated activity-list fetch,
+  review of the generated eligibility manifest, and stream replay for selected
+  eligible rides. No Strava request runs implicitly during page rendering.
+
+Progress 2026-10-26, local authenticated activity discovery:
+- Confirmed this workstream is rebased on the latest `origin/master`; no
+  conflicts were required, so the current Race Lab UI remains intact.
+- Added local development tooling for activity summary classification, aligned
+  stream archival, replay, and clean-segment generation. Full-history ingestion
+  is intentionally not exposed by the MVP Streamlit runtime.
+- Primary eligibility currently requires a road `Ride`, device-recorded power,
+  minimum 5 km/15 minutes, and exactly one Strava-matched athlete. Missing
+  athlete count and group-like titles require review rather than being treated
+  as proof of drafting.
+- Activity manifests and all raw or derived athlete datasets remain local and
+  outside the repository.
+
+Progress 2026-10-29, archived-activity replay:
+- Retained complete aligned streams for all 243 eligible rides as checksummed,
+  compressed local files plus a second immutable tar archive. The archive
+  contains 1,236,875 samples and is independent of future Strava API access.
+- Replayed all 243 rides with zero activity-level failures using a baseline
+  88.5 kg system mass, CdA 0.32, Crr 0.004, 1.5 kg rotational-equivalent mass,
+  and a 0.25-second integration step.
+- Median speed MAE improved from 2.006 m/s for steady state to 1.137 m/s for
+  dynamic simulation (43.3% improvement); dynamic MAE was lower on 231/243
+  rides.
+- Median modeled-time bias changed from +10.11% (steady-state predictions slow)
+  to -6.74% (dynamic predictions fast). Dynamic absolute time error improved on
+  145/243 rides, indicating momentum is valuable but the current dynamic model
+  overcorrects and needs calibration rather than immediate production tuning.
+- Replay results and raw archives have SHA-256 manifests. Subsequent experiments
+  must use the local archive and must not refetch or overwrite raw streams.
+- Built 5,057 stop-free analysis segments across all 243 rides. Segments split
+  on stopped/non-moving samples, missing data, time/GPS gaps, and speed below
+  1 m/s, then cap at 2 km or 5 minutes with minimum 500 m/60 seconds.
+  The catalog retains 8,857.6 km (95.9% of eligible ride distance) and 291.8
+  hours. Every ride contributes at least one segment. Terrain distribution is
+  2,511 flat, 998 gentle climb, 500 climb, 281 steep climb, 511 gentle descent,
+  and 256 descent segments.
+- Product strategy: use additional consented full-activity datasets to test and
+  improve universal physics across riders. Weight riders and activities so one
+  high-volume athlete cannot dominate defaults. Keep personalized rider/bike
+  calibration as an optional overlay with its own confidence and holdout tests.
+
+Progress 2026-10-29, PR-ready local tooling boundary:
+- Moved the resumable manifest, raw-stream archival, replay, and segmentation
+  commands into tracked `tools/physical_model/` utilities. Raw stream archival
+  is mandatory and each file receives a SHA-256 value in the checkpoint.
+- Removed full-history activity discovery from the deployable Rider workspace.
+  The production UI and ordinary reruns cannot initiate this research workflow.
+- Reverified the preserved local stream backup, replay results, and clean
+  segment catalog checksums.
+- Validation passed with 54 focused tests and 208 full-suite tests against a
+  disposable PostgreSQL database.
 
 ### Outstanding Deployment Requirements and Decisions
 

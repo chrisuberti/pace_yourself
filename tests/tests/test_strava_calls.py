@@ -3,7 +3,14 @@ from unittest.mock import patch, MagicMock
 import sys
 import os
 sys.path.append(os.path.join(os.path.dirname(__file__), '..', '..'))
-from app.strava_calls import fetch_segment_data, get_activities, get_power_stream
+from app.strava_calls import (
+    ACTIVITY_STREAM_KEYS,
+    StravaAPIError,
+    fetch_segment_data,
+    get_activities,
+    get_activity_streams,
+    get_power_stream,
+)
 
 class TestStravaCalls(unittest.TestCase):
 
@@ -65,6 +72,58 @@ class TestStravaCalls(unittest.TestCase):
         self.assertGreater(len(result), 0)
         self.assertNotIn(None, result)
         print("get_power_stream result:", result)
+
+    @patch('app.strava_calls.get_access_token')
+    @patch('app.strava_calls.requests.get')
+    def test_get_activity_streams_aligns_optional_data(
+            self, mock_get, mock_get_access_token):
+        mock_get_access_token.return_value = 'fake_access_token'
+        required = {
+            'time': [0, 1, 2],
+            'distance': [0, 8, 17],
+            'altitude': [100, 100.2, 100.5],
+            'velocity_smooth': [8, 8, 9],
+            'watts': [200, 210, 220],
+            'moving': [True, True, True],
+            'grade_smooth': [0, 1, 2],
+        }
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            key: {'data': values} for key, values in required.items()
+        }
+        mock_get.return_value = mock_response
+
+        result = get_activity_streams(123456, user_id='test-user')
+
+        self.assertEqual(set(result), set(ACTIVITY_STREAM_KEYS))
+        self.assertEqual(result['time'], [0, 1, 2])
+        self.assertEqual(result['latlng'], [None, None, None])
+        self.assertEqual(result['cadence'], [None, None, None])
+
+    @patch('app.strava_calls.get_access_token')
+    @patch('app.strava_calls.requests.get')
+    def test_get_activity_streams_rejects_misalignment(
+            self, mock_get, mock_get_access_token):
+        mock_get_access_token.return_value = 'fake_access_token'
+        stream_data = {
+            'time': [0, 1, 2],
+            'distance': [0, 8],
+            'altitude': [100, 100.2, 100.5],
+            'velocity_smooth': [8, 8, 9],
+            'watts': [200, 210, 220],
+            'moving': [True, True, True],
+            'grade_smooth': [0, 1, 2],
+        }
+        mock_response = MagicMock()
+        mock_response.status_code = 200
+        mock_response.json.return_value = {
+            key: {'data': values} for key, values in stream_data.items()
+        }
+        mock_get.return_value = mock_response
+
+        with self.assertRaisesRegex(StravaAPIError, 'misaligned'):
+            get_activity_streams(123456, user_id='test-user')
 
 if __name__ == '__main__':
     unittest.main()

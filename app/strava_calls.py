@@ -12,6 +12,27 @@ from app.auth import get_access_token
 
 STRAVA_API_ROOT = "https://www.strava.com/api/v3"
 REQUEST_TIMEOUT_SECONDS = 15
+ACTIVITY_STREAM_KEYS = (
+    "time",
+    "distance",
+    "latlng",
+    "altitude",
+    "velocity_smooth",
+    "watts",
+    "moving",
+    "grade_smooth",
+    "cadence",
+    "heartrate",
+)
+REQUIRED_EVALUATION_STREAMS = (
+    "time",
+    "distance",
+    "altitude",
+    "velocity_smooth",
+    "watts",
+    "moving",
+    "grade_smooth",
+)
 
 
 class StravaAPIError(RuntimeError):
@@ -191,6 +212,60 @@ def get_power_stream(activity_id, user_id=None):
         for value in _parse_stream_response(data, "watts")
         if value is not None
     ]
+
+
+def get_activity_streams(activity_id, user_id=None):
+    """Return aligned streams needed to evaluate one recorded road activity.
+
+    Required streams must all be present and have the same sample count.
+    Optional streams are returned as ``None`` values when unavailable so callers
+    can build one index-aligned table without guessing how to pad data.
+    """
+    keys = ",".join(ACTIVITY_STREAM_KEYS)
+    data = _get_json(
+        f"/activities/{activity_id}/streams",
+        user_id=user_id,
+        params={"keys": keys, "key_by_type": "true"},
+        operation=f"fetching activity {activity_id} evaluation streams",
+    )
+    streams = {
+        key: _parse_stream_response(data, key)
+        for key in ACTIVITY_STREAM_KEYS
+    }
+    missing = [
+        key for key in REQUIRED_EVALUATION_STREAMS
+        if not streams[key]
+    ]
+    if missing:
+        raise StravaAPIError(
+            f"Activity {activity_id} is missing required evaluation streams: "
+            f"{', '.join(missing)}"
+        )
+
+    sample_count = len(streams[REQUIRED_EVALUATION_STREAMS[0]])
+    misaligned = {
+        key: len(streams[key])
+        for key in REQUIRED_EVALUATION_STREAMS
+        if len(streams[key]) != sample_count
+    }
+    if misaligned:
+        lengths = ", ".join(
+            f"{key}={length}" for key, length in sorted(misaligned.items())
+        )
+        raise StravaAPIError(
+            f"Activity {activity_id} has misaligned required streams: "
+            f"expected {sample_count} samples; {lengths}"
+        )
+
+    for key in ACTIVITY_STREAM_KEYS:
+        if not streams[key]:
+            streams[key] = [None] * sample_count
+        elif len(streams[key]) != sample_count:
+            raise StravaAPIError(
+                f"Activity {activity_id} optional stream {key} has "
+                f"{len(streams[key])} samples; expected {sample_count}"
+            )
+    return streams
 
 
 def get_athlete_profile(user_id=None):

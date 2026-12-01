@@ -633,6 +633,12 @@ class Course:
 
     def aggregate_segments(self):
         """Aggregate segment data while preserving sequence order."""
+        physical_gradients = (
+            self.df.groupby('segment', sort=True)[
+                ['distance', 'height_gain', 'height_loss', 'gradient']
+            ].apply(self._physical_gradient_percent)
+        )
+
         # First, create the traditional aggregated segments for backward compatibility
         self.course_segments_aggregated = self.df.groupby('segment').agg({
             'lat': 'mean',
@@ -649,6 +655,10 @@ class Course:
         self.course_segments_aggregated.columns = ['_'.join(col).strip() for col in self.course_segments_aggregated.columns.values]
         self.course_segments_aggregated.rename(columns={'segment_': 'segment'}, inplace=True)
         self.course_segments_aggregated['distance_sum'] = self.course_segments_aggregated['distance_sum'] / 1000
+        self.course_segments_aggregated['gradient_point_mean'] = (
+            self.course_segments_aggregated['gradient_mean'])
+        self.course_segments_aggregated['gradient_mean'] = (
+            self.course_segments_aggregated['segment'].map(physical_gradients))
         self.course_segments_aggregated['gradient_mean'] = self.course_segments_aggregated['gradient_mean'].round(2)
         self.course_segments_aggregated.drop(columns=['lat_mean', 'lon_mean'], inplace=True)
         self.course_segments_aggregated.dropna(inplace=True)
@@ -660,6 +670,16 @@ class Course:
         if not hasattr(self, 'use_enhanced_segmentation') or not self.use_enhanced_segmentation:
             # For backward compatibility, keep old behavior as default
             self.course_segments = self.course_segments_aggregated.copy()
+
+    @staticmethod
+    def _physical_gradient_percent(group_data):
+        """Return distance-weighted rise/run grade for one segment occurrence."""
+        distance = float(group_data['distance'].sum())
+        if distance <= 0:
+            return float(group_data['gradient'].mean())
+        net_elevation = float(
+            group_data['height_gain'].sum() - group_data['height_loss'].sum())
+        return net_elevation / distance * 100.0
     
     def _create_sequence_preserving_segments(self):
         """Create segment sequence that preserves order while tracking segment types."""
@@ -686,7 +706,8 @@ class Course:
                 'segment_occurrence': segment_occurrence[segment_id],   # Nth occurrence of this type
                 'segment_sequence': len(sequence_segments) + 1,        # Position in course
                 'distance_sum': group_data['distance'].sum() / 1000,   # km
-                'gradient_mean': group_data['gradient'].mean(),        # percentage
+                'gradient_mean': self._physical_gradient_percent(group_data),
+                'gradient_point_mean': group_data['gradient'].mean(),
                 'altitude_mean': group_data['altitude'].mean(),        # meters
                 'altitude_min': group_data['altitude'].min(),
                 'altitude_max': group_data['altitude'].max(),

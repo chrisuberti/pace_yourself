@@ -7,7 +7,7 @@ from typing import Any, Iterable
 
 import numpy as np
 import pandas as pd
-
+from app.grade import distance_elevation_profile
 from app.optimization import CourseOptimizer
 from app.strava_calls import ACTIVITY_STREAM_KEYS
 
@@ -293,6 +293,90 @@ def build_clean_activity_segments(
     result = pd.DataFrame(segments)
     if not result.empty:
         result.insert(0, "segment_number", range(1, len(result) + 1))
+    return result
+
+
+def preprocess_activity_grade(
+    samples: pd.DataFrame,
+    *,
+    window_m: float = 40.0,
+) -> pd.DataFrame:
+    """Derive percent grade on a 1 m grid, without changing archived streams.
+
+    A centered half-window elevation median rejects isolated sensor noise before
+    a full-window quadratic elevation smoother. Interval rise/run conserves the
+    smoothed elevation change, unlike applying point-grade to interval endpoints.
+    The existing centered kernel supplies grades at block starts/zero-distance
+    samples, which do not contribute climbing work.
+    Stops, missing measurements, resets and gaps are never interpolated across.
+    Flags are review evidence, not proof of terrain or permission to fit defaults.
+    """
+    if not np.isfinite(window_m) or not 4 <= window_m <= 1000:
+        raise ValueError("Grade window must be finite and between 4 and 1000 m")
+    required = ["time", "distance", "altitude", "grade_smooth", "moving"]
+    missing = sorted(set(required).difference(samples.columns))
+    if missing:
+        raise ValueError(f"Missing grade columns: {', '.join(missing)}")
+    result = samples.copy()
+    numeric = samples[required[:-1]].apply(pd.to_numeric, errors="coerce")
+    distance = numeric["distance"]
+    delta_distance = distance.diff()
+    delta_time = numeric["time"].diff()
+    delta_altitude = numeric["altitude"].diff()
+    raw = numeric["grade_smooth"]
+    result["grade_smooth_raw"] = samples["grade_smooth"]
+    result["altitude_smoothed_m"] = np.nan
+    result["grade_corrected_percent"] = np.nan
+    result["flag_gps_distance_jump"] = (
+        delta_distance.lt(0)
+        | delta_distance.gt(100)
+        | (delta_distance.div(delta_time.where(delta_time.gt(0))).gt(40))
+    )
+    result["flag_altitude_discontinuity"] = (
+        delta_altitude.abs().gt(10)
+        & delta_altitude.abs().div(delta_distance.clip(lower=1)).gt(0.5)
+    )
+    valid = (
+        np.isfinite(numeric[["time", "distance", "altitude"]]).all(axis=1)
+        & samples["moving"].fillna(False).eq(True)
+    )
+    boundary = (
+        ~valid | ~valid.shift(1, fill_value=False)
+        | delta_time.le(0) | delta_time.gt(3)
+        | result["flag_gps_distance_jump"]
+    )
+    blocks = boundary.cumsum()
+    for _, block in numeric.loc[valid].groupby(blocks.loc[valid], sort=False):
+        sample_altitude, sample_grade = distance_elevation_profile(
+            block["distance"].to_numpy(), block["altitude"].to_numpy(),
+            window_m=window_m,
+        )
+        result.loc[block.index, "altitude_smoothed_m"] = sample_altitude
+        result.loc[block.index, "grade_corrected_percent"] = sample_grade
+    result["flag_implausible_grade_spike"] = (
+        raw.abs().gt(25)
+        | raw.sub(result["grade_corrected_percent"]).abs().gt(15)
+    )
+    grade_change = raw.diff()
+    reversals = (
+        grade_change.mul(grade_change.shift()).lt(0)
+        & grade_change.abs().gt(5)
+        & grade_change.shift().abs().gt(5)
+    )
+    result["flag_excessive_oscillation"] = False
+    for _, block in numeric.loc[valid].groupby(blocks.loc[valid], sort=False):
+        x = block["distance"].to_numpy()
+        events = reversals.loc[block.index].to_numpy().copy()
+        events[:2] = False
+        counts = np.r_[0, np.cumsum(events)]
+        left = np.searchsorted(x, x - 50, side="left")
+        right = np.searchsorted(x, x + 50, side="right")
+        result.loc[block.index, "flag_excessive_oscillation"] = (
+            counts[right] - counts[left] >= 3)
+    result["grade_status"] = np.where(
+        result["grade_corrected_percent"].notna(), "corrected",
+        "insufficient_contiguous_distance",
+    )
     return result
 
 

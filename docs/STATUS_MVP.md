@@ -278,6 +278,78 @@ Progress 2026-10-29, PR-ready local tooling boundary:
 - Validation passed with 54 focused tests and 208 full-suite tests against a
   disposable PostgreSQL database.
 
+Progress 2026-12-01, Workstream A grade quality and cohorts:
+- Started a fresh `agents/physical-model-grade-cohorts` worktree from fetched
+  `origin/master` after confirming PR #7 merged. Reverified preserved backup,
+  replay and clean-segment checksums; checked all 243 raw stream hashes without
+  refetching or overwriting athlete data.
+- Added offline distance-based grade preprocessing, retaining raw Strava grade
+  and explicit spike, oscillation, altitude-discontinuity and distance-jump
+  flags. Uniform distance resampling and interval rise/run conserve smoothed
+  elevation work; centered filters preserve synthetic transition midpoint
+  location within 5 m at all four candidate windows.
+- Preserved the exact 60-segment moderate cohort and original source bytes.
+  Locked a separate 60-segment sensor-stress cohort, including the previous
+  extreme examples, without candidate-outcome selection. Checksummed local
+  manifests freeze membership, raw inputs and whole-activity route-group splits.
+- Replayed 45 moderate and 50 stress development segments at 20/40/75/100 m.
+  Fifteen moderate and ten stress holdout segments remain unopened. Similar
+  coarse GPS route footprints are grouped across all 243 activities; automatic
+  grouping is auditable but requires manual review before calibration.
+- Manual per-segment weather/surface annotations now require provenance and
+  confidence. The known adverse-weather ride is labeled from the handoff;
+  uncertain gravel/trail segment surfaces remain unknown, not assumed paved.
+  Each experiment snapshots these annotations and reports separate context strata.
+- Final 40 m candidate: all six development split/weather/surface strata pass
+  declared non-regression gates, with no dynamic failures or coverage loss.
+  Across development segments, median peak grade falls from 18.1% to 16.7%;
+  maximum peak falls from 48.5% to 38.7%. Activity-weighted speed MAE is essentially
+  unchanged: moderate 1.2840 -> 1.2834 m/s, stress 2.0835 -> 2.0829 m/s.
+  Stress validation absolute time error improves 17.38% -> 16.95%, but stress
+  training time error slightly worsens. This is grade-quality infrastructure,
+  **not** a material course-time accuracy breakthrough or calibration proof.
+- Retained rejected experiments. Centered point-grade applied at interval
+  endpoints blurred climbing work and introduced coasting stalls; interval
+  rise/run fixed that problem at 20/40 m. Final 75/100 m windows still introduce
+  dynamic stalls in the stress cohort and are not accepted as replacements.
+- Every representative report pairs distance-based speed/power/raw-and-corrected
+  grade/cumulative-error plots with an offline route map, exact highlighted
+  segment, distinct start/finish, direction arrows and full-route inset.
+  Selection includes baseline improvement quartiles, regressions, adverse
+  weather and unknown-surface examples; no cherry-picking the best candidate.
+  Reports remain local/private and request no external map tiles.
+- Validation: 39 focused tests passed; full available suite 233 passed, 12
+  skipped (no isolated PostgreSQL configured). Universal CdA/Crr, production
+  course processing and optimization behavior are unchanged. No weather or
+  road-data dependency was added.
+- Next gates: review automatic route groups and add confirmed calm/paved manual
+  annotations before calibration. Keep holdout closed and obtain multi-rider
+  evidence before any universal changes. Weather/wind (B) and surface-provider
+  context (C) remain separate branches after A merges.
+
+Progress 2026-12-01, production grade integration and plot layout:
+- Promoted the validated distance/elevation kernel into shared `app/grade.py`.
+  Newly ingested `Course` inputs use its 40 m full window by default; archived
+  replay calls the same implementation. Stored processed courses are not
+  silently changed; explicit `grade_method="legacy"` keeps historical
+  point-count smoothing available for comparisons.
+- This is now a production input-processing change, not only an experiment.
+  Existing production gradient clipping remains and unclipped interval grades
+  are retained. CdA/Crr, force kernels and search algorithms are unchanged.
+- Updated rounded starter elevation gains to match the new canonical processing
+  (source track bytes unchanged). The historical 352 W/16 kJ pacing benchmark
+  still requires >=15 s gain in legacy mode; corrected terrain retains a
+  >=10 s measurable-gain gate (observed ~11.6 s). Power ordering, spread and
+  nonnegative W' checks apply to both rather than tuning search to recover an
+  old terrain-dependent number.
+- Moved the full-course overview into a dedicated side column, and moved notes
+  and map legends outside plot axes. Regenerated all ten representative
+  reports, including the sensor-stress median example, with explicit padding.
+- All 950 steady/dynamic replay rows preserve prior errors, coverage and
+  failure counts to <1e-8 after kernel extraction. Validation: 236 passed,
+  12 database-dependent tests skipped; layout checks assert map/text/legend
+  bounds do not overlap.
+
 ### Outstanding Deployment Requirements and Decisions
 
 Requirements before a multi-user deployment:

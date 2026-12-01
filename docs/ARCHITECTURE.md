@@ -74,6 +74,26 @@ single runtime path.
 - Consented rider datasets may improve and validate the universal physical
   model. Rider- or bike-specific calibration remains a separate overlay and
   never silently changes universal defaults.
+- Offline grade evaluation derives interval rise/run from distance-smoothed
+  elevation, retaining raw Strava grade and explicit sensor-quality flags.
+  Smoothing uses a truly uniform <=1 m grid, centered elevation filters, and
+  independent contiguous moving blocks; interval grades conserve smoothed
+  elevation work. The shared `app/grade.py` kernel now also processes new
+  `Course` inputs with a 40 m full window. Stored preprocessed courses are
+  unchanged; `grade_method="legacy"` retains the historical point-count path
+  for reproducible comparisons. CdA/Crr and optimizer force kernels are unchanged.
+- `tools/physical_model/grade_cohorts.py` freezes checksummed moderate/stress
+  membership and whole-activity route-group splits before comparing 20/40/75/100 m
+  windows. Manual per-segment weather/surface annotations have source/confidence
+  and immutable per-experiment snapshots. Missing context stays unknown, not
+  assumed calm/paved; the holdout remains unopened.
+- Evaluation weights activities equally within split/weather/surface strata.
+  Representative local reports pair distance-axis line plots with offline GPS
+  maps, highlighted segments, direction and a separate full-route side panel.
+  Notes and legends have their own panel rather than overlapping plots. They fetch no
+  map tiles and remain private; masks on full-route endpoints do not make exact
+  segment maps safe to publish. Weather/surface APIs remain separate subsequent
+  workstreams, and a single-rider result cannot establish universal constants.
 
 ### Recurring Terrain Clustering
 - `Course.preview_clustering_segmentation()` and `Course.auto_segmentation()`

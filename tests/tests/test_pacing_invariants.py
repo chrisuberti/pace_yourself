@@ -328,9 +328,13 @@ class TestPedalTillYaPukeRealCourse:
             assert powers.round(2).nunique() == 1, \
                 f"Cluster {sid} has non-uniform power: {powers.values}"
 
-    def test_high_cp_low_w_prime_terrain_finds_granular_gain(self):
-        """Reported 352 W / 16 kJ rider must not collapse to constant power."""
-        course = Course(pd.read_csv(PTYP_FIXTURE))
+    @pytest.mark.parametrize("grade_method,minimum_gain_s", [
+        ("legacy", 15.0),
+        ("distance", 10.0),
+    ])
+    def test_high_cp_low_w_prime_terrain_finds_granular_gain(self, grade_method, minimum_gain_s):
+        """Preserve the historical benchmark and measurable gain on corrected terrain."""
+        course = Course(pd.read_csv(PTYP_FIXTURE), grade_method=grade_method)
         course.gradient_band_segmentation(
             flat_threshold=2.0,
             steep_threshold=6.0,
@@ -364,7 +368,7 @@ class TestPedalTillYaPukeRealCourse:
         power_map = powers.to_dict()
         detailed, var_time, _ = opt.simulate_course_detailed(
             course, var_df, power_map, target_resolution=1000)
-        assert const_time - var_time >= 15.0
+        assert const_time - var_time >= minimum_gain_s
         assert detailed['w_remaining'].min() >= 0.0
 
 

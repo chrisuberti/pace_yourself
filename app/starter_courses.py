@@ -42,7 +42,7 @@ STARTER_COURSES = (
             "effort with steadily changing grade."
         ),
         distance_m=2490.0,
-        elevation_gain_m=137.0,
+        elevation_gain_m=133.0,
         segment_url="https://veloviewer.com/segments/527881",
         research_url=(
             "https://www.cyclist.co.uk/news/"
@@ -60,7 +60,7 @@ STARTER_COURSES = (
             "that reward controlled W' use."
         ),
         distance_m=2530.0,
-        elevation_gain_m=135.0,
+        elevation_gain_m=136.0,
         segment_url="https://veloviewer.com/segments/229781",
         research_url="https://epicclimbs.info/segments/229781",
         course_type="real",
@@ -75,7 +75,7 @@ STARTER_COURSES = (
             "west-side rollers, and the southern return."
         ),
         distance_m=9866.14,
-        elevation_gain_m=70.0,
+        elevation_gain_m=92.0,
         segment_url=(
             "https://veloviewer.com/segment/1532085/"
             "Central+Park+Full+Loop"
@@ -94,7 +94,7 @@ STARTER_COURSES = (
             "east-side rise and long west-side recovery."
         ),
         distance_m=5395.0,
-        elevation_gain_m=42.0,
+        elevation_gain_m=47.0,
         segment_url=(
             "https://www.prospectpark.org/visit-the-park/"
             "places-to-go/park-drive/"
@@ -113,7 +113,7 @@ STARTER_COURSES = (
             "to the Cookie Cabin in Summerhaven."
         ),
         distance_m=39_490.0,
-        elevation_gain_m=1692.0,
+        elevation_gain_m=1716.0,
         segment_url=(
             "https://www.openstreetmap.org/directions?"
             "engine=fossgis_valhalla_bicycle&"
@@ -133,7 +133,7 @@ STARTER_COURSES = (
             "Ride, following North, West, and East Mercer Way."
         ),
         distance_m=21_680.0,
-        elevation_gain_m=123.0,
+        elevation_gain_m=189.0,
         segment_url="https://ridewithgps.com/routes/28507876",
         research_url=(
             "https://seattlebikeroutes.wordpress.com/2023/03/20/"
@@ -152,7 +152,7 @@ STARTER_COURSES = (
             "de France finish in Alpe d'Huez."
         ),
         distance_m=13_760.0,
-        elevation_gain_m=1109.0,
+        elevation_gain_m=1137.0,
         segment_url="https://veloviewer.com/segment/683473",
         research_url="https://pjammcycling.com/climb/118.Alpe-dHuez",
         course_type="real",

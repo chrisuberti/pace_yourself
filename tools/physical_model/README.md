@@ -67,6 +67,38 @@ beyond ±1 m/s). Recorded power tests physics, not optimal strategy. A pacing
 test must compare plans under identical realized wind and physiological limits;
 neither rider behavior nor a lower replay error establishes optimality.
 
+### Synthetic pacing-plan comparison
+
+Run `.venv/bin/python -m tools.physical_model.plan_comparison` from the
+repository root to print a JSON report for four artificial courses. The
+out-and-back uses a 3 m/s headwind outbound and a 6 m/s tailwind inbound;
+the field is intentionally spatially varying. No provider or ride data is
+used. `compare_plans` also accepts per-segment distance (m), decimal gradient
+and clockwise-from-north bearing, plus scalar or per-segment meteorological
+wind-from direction and **2 m** wind speed (m/s) for forecast and realization.
+
+Both plans use identical CP, W', rider physics, power bounds and minimum
+finish reserve. A research-only SLSQP search minimizes segment-model time
+using the existing optimizer's steady-state speed and W' kernels, without
+the production optimizer's grade-monotonic pacing constraint. This is a
+local numerical search, not proof of global optimality; no production defaults
+change. Plans are optimized separately under calm and forecast conditions,
+then replayed *unchanged* under realized wind. W' can be exhausted if the
+forecast is wrong, or even in a headwind for the calm plan. The report shows
+the raw time difference but sets `same_budget_gain_s` to null unless both
+fixed plans meet the reserve and nonnegative W' throughout the realized ride.
+Both plans share limits; they need not consume exactly equal W' or energy.
+
+Movement bins use realized longitudinal wind (head below -1 m/s, tail above
+1 m/s, otherwise cross/low longitudinal wind) and grade (climb above 1%,
+descent below -1%, otherwise flat). Crosswind effects on CdA are not modeled.
+Cue reversals compare the sign of forecast-plan minus calm-plan power with
+the sign after **replanning** for each perturbed realized field; both changes
+must exceed the report's watt threshold. Fixed powers cannot reverse on their
+own. The same scenarios also replay the original fixed plans and report their
+feasibility. The six cases vary wind speed by ±30%, direction by ±30°, and
+two combinations; they are illustrative, not a probability distribution.
+
 **Benchmark suitability:** The frozen stress windows are diagnostics, not
 CdA/Crr calibration data. Run `screen_benchmarks.py --lock-dir LOCK
 --weather-report REPORT --output NEW_PRIVATE_CSV` to audit development windows

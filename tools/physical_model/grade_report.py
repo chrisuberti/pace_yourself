@@ -11,6 +11,7 @@ import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 
+from app.helpers import mps_to_kph, mps_to_mph
 from app.optimization import CourseOptimizer
 from app.physical_model_evaluation import (
     build_activity_stream_frame,
@@ -65,10 +66,26 @@ def select_representatives(results: pd.DataFrame) -> list[tuple[str, pd.Series]]
     return selection
 
 
+def overlay_elevation(speed_axis, distance_km, elevation_m):
+    """Draw the terrain behind the speed traces without sharing their vertical scale."""
+    terrain = speed_axis.twinx()
+    color = "#9cabb8"
+    terrain.set_ylabel("Elevation (m)", color=color)
+    terrain.tick_params(axis="y", colors=color)
+    terrain.grid(False)
+    terrain.plot(distance_km, elevation_m, color=color, linewidth=1, linestyle="--")
+    if np.isfinite(elevation_m).any():
+        terrain.fill_between(distance_km, np.nanmin(elevation_m), elevation_m, color=color, alpha=0.16)
+    speed_axis.set_zorder(terrain.get_zorder() + 1)
+    speed_axis.patch.set_visible(False)
+
+
 def build_segment_figure(
     full: pd.DataFrame, member: pd.Series, optimizer: CourseOptimizer, label: str,
     *,
     include_weather: bool = False,
+    wind_height_note: str | None = None,
+    comparison_optimizer: CourseOptimizer | None = None,
 ) -> plt.Figure:
     start, end = int(member["start_index"]), int(member["end_index"])
     corrected = preprocess_activity_grade(full, window_m=40)
@@ -80,9 +97,15 @@ def build_segment_figure(
     candidate, candidate_summary = replay_recorded_power_dynamic(optimizer, fixed)
     weather_replay = None
     weather_summary = None
+    comparison_replay = None
+    if comparison_optimizer is not None and not include_weather:
+        raise ValueError("A comparison optimizer requires weather replay")
     if include_weather:
         weather_replay, weather_summary = replay_recorded_power_dynamic(
             optimizer, fixed, use_weather=True)
+        if comparison_optimizer is not None:
+            comparison_replay, _ = replay_recorded_power_dynamic(
+                comparison_optimizer, fixed, use_weather=True)
         matched_zero = fixed.copy()
         available = np.isfinite(
             matched_zero[["wind_tailwind_mps", "air_density_kg_m3"]]).all(axis=1)
@@ -103,19 +126,25 @@ def build_segment_figure(
         information.set_axis_off()
         distance = (chunk["distance"] - chunk["distance"].iloc[0]) / 1000
         identity = "#38d9e6"
-        axes[0].plot(distance, chunk["velocity_smooth"] * 3.6, color="white", label="Recorded")
+        display_speed = mps_to_mph if include_weather else mps_to_kph
+        axes[0].plot(distance, display_speed(chunk["velocity_smooth"]), color="white", label="Recorded")
         for replay, name, color in (
             (steady, "Steady/raw grade", "#ffa657"),
             (dynamic, "Momentum/raw grade", "#d2a8ff"),
             (candidate, "Momentum/40 m matched" if include_weather else "Momentum/40 m grade", identity),
         ):
-            axes[0].plot(distance, replay["predicted_speed"] * 3.6, label=name, color=color)
-        axes[0].set_ylabel("Speed (km/h)")
+            axes[0].plot(distance, display_speed(replay["predicted_speed"]), label=name, color=color)
+        axes[0].set_ylabel("Speed (mph)" if include_weather else "Speed (km/h)")
         if weather_replay is not None:
             axes[0].plot(
-                distance, weather_replay["predicted_speed"] * 3.6,
+                distance, display_speed(weather_replay["predicted_speed"]),
                 label="Momentum/40 m + weather", color="#6ee7a0")
+        if comparison_replay is not None:
+            axes[0].plot(
+                distance, display_speed(comparison_replay["predicted_speed"]),
+                label="Weather + temperature CdA", color="#ff82d2")
         axes[0].legend(fontsize=8, loc="upper left")
+        overlay_elevation(axes[0], distance, chunk["altitude"])
         axes[1].step(distance, chunk["watts"], where="post", color="#ffd866")
         axes[1].set_ylabel("Power (W)")
         axes[2].plot(distance, chunk["grade_smooth"], color="#d2a8ff", label="Raw Strava")
@@ -137,10 +166,15 @@ def build_segment_figure(
                 weather_replay["predicted_time"] - weather_replay["delta_time"]
             ).where(weather_replay["evaluation_status"].eq("eligible"))
             axes[3].plot(distance, errors.cumsum(), color="#6ee7a0")
+            if comparison_replay is not None:
+                errors = (
+                    comparison_replay["predicted_time"] - comparison_replay["delta_time"]
+                ).where(comparison_replay["evaluation_status"].eq("eligible"))
+                axes[3].plot(distance, errors.cumsum(), color="#ff82d2")
             axes[3].set_xlabel("")
-            axes[4].plot(distance, fixed["headwind_mps"], color="#6ee7a0")
+            axes[4].plot(distance, mps_to_mph(fixed["headwind_mps"]), color="#6ee7a0")
             axes[4].axhline(0, color="gray", linewidth=0.7)
-            axes[4].set_ylabel("Headwind (m/s)\nnegative = tailwind")
+            axes[4].set_ylabel("Headwind (mph)\nnegative = tailwind")
             axes[4].set_xlabel("Distance along evaluated segment (km)")
         for axis in axes:
             axis.grid(alpha=0.18)
@@ -166,6 +200,27 @@ def build_segment_figure(
             route.annotate("", xy=(lon[following], lat[following]),
                            xytext=(lon[index], lat[index]),
                            arrowprops={"arrowstyle": "->", "color": "white", "lw": 1.6})
+        longitude_margin = max(np.ptp(lon[start:end + 1]) * 0.25, 0.003 / max(scale, 0.01))
+        latitude_margin = max(np.ptp(lat[start:end + 1]) * 0.25, 0.003)
+        if include_weather:
+            indices = np.unique(np.linspace(0, len(chunk) - 1, 5).astype(int)[1:-1])
+            east = chunk["wind_east_mps"].to_numpy(dtype=float)[indices]
+            north = chunk["wind_north_mps"].to_numpy(dtype=float)[indices]
+            speed = np.hypot(east, north)
+            valid = np.isfinite(speed) & (speed >= 0.2)
+            if valid.any():
+                length = 0.14 * min(
+                    (np.ptp(lon[start:end + 1]) + 2 * longitude_margin) * max(scale, 0.01),
+                    np.ptp(lat[start:end + 1]) + 2 * latitude_margin,
+                )
+                route.quiver(
+                    lon[start:end + 1][indices[valid]], lat[start:end + 1][indices[valid]],
+                    length * east[valid] / speed[valid] / max(scale, 0.01),
+                    length * north[valid] / speed[valid],
+                    angles="xy", scale_units="xy", scale=1, pivot="mid",
+                    color="#ffba67", width=0.006, zorder=5,
+                    label="Wind flow (direction only)",
+                )
         route.annotate("N", xy=(0.93, 0.96), xytext=(0.93, 0.88),
                        xycoords="axes fraction", ha="center",
                        arrowprops={"arrowstyle": "->", "color": "white"})
@@ -182,8 +237,6 @@ def build_segment_figure(
         overview.set_yticks([])
         information.legend(*route.get_legend_handles_labels(), fontsize=9,
                            loc="lower left", frameon=False)
-        longitude_margin = max(np.ptp(lon[start:end + 1]) * 0.25, 0.003 / max(scale, 0.01))
-        latitude_margin = max(np.ptp(lat[start:end + 1]) * 0.25, 0.003)
         route.set_xlim(lon[start:end + 1].min() - longitude_margin,
                        lon[start:end + 1].max() + longitude_margin)
         route.set_ylim(lat[start:end + 1].min() - latitude_margin,
@@ -195,7 +248,8 @@ def build_segment_figure(
         if weather_summary is not None:
             weather_note = (
                 f"Weather coverage: {100 * weather_summary['distance_coverage']:.1f}%\n"
-                "10 m grid wind; no shelter model\n\n"
+                f"White arrows: rider\nAmber: wind flow (>= {mps_to_mph(0.2):.2f} mph)\n"
+                f"{wind_height_note or 'Station/grid wind'}; no shelter model\n\n"
             )
         figure.suptitle(
             f"{label} | activity {int(member['activity_id'])}, segment {int(member['segment_number'])}",

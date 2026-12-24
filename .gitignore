@@ -22,6 +22,9 @@ scripts/
 docs/*
 !docs/ARCHITECTURE.md
 !docs/STATUS_MVP.md
+!docs/agent-notes/
+docs/agent-notes/*
+!docs/agent-notes/physical-model-weather-eval.md
 notes/
 *.ps1
 .vscode/

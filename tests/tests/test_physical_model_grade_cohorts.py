@@ -271,9 +271,11 @@ def test_report_figure_contains_aligned_lines_and_route_direction():
     figure = build_segment_figure(
         _samples(), member, CourseOptimizer(critical_power=250, w_prime=20000), "median")
     try:
-        assert len(figure.axes) == 7
         assert len(figure.axes[0].lines) == 4
-        route, overview, information = figure.axes[4:]
+        route, overview, information, terrain = figure.axes[4:]
+        assert terrain.get_ylabel() == "Elevation (m)"
+        np.testing.assert_array_equal(terrain.lines[0].get_xdata(), figure.axes[0].lines[0].get_xdata())
+        np.testing.assert_array_equal(terrain.lines[0].get_ydata(), _samples()["altitude"].iloc[20:181])
         assert route.get_title() == "Evaluated segment"
         assert overview.get_title() == "Full activity context"
         assert len(route.texts) >= 5

@@ -382,6 +382,168 @@ Progress 2026-12-01, Workstream B local weather foundation:
   comparisons, coverage/failure acceptance and provider-elevation uncertainty.
   Full-history enrichment remains local-only, never an MVP rerun operation.
 
+Progress 2026-12-01, Workstream B acquisition planning and provider review:
+- Verified the clean `agents/physical-model-weather-wind` worktree at `abfd899`,
+  stacked on `7342314`; no merge, branch rewrite or separate grade/layout edits.
+- Implemented offline, development-only acquisition planning: shared canonical
+  request keys, 0.25-degree query anchors, UTC hourly bracketing, grid-day
+  deduplication and <=14-day consecutive batches. Immutable audits optionally
+  measure cache coverage through the existing direction/density interpolation.
+  Exact-entry inventory is not coverage or authorization to re-download.
+- Reverified frozen lock files, all five referenced source hashes, 45 selected
+  development raw-stream hashes and the preserved tar backup checksum. No
+  Strava refetch or raw overwrite; 25 holdout segments remain unopened.
+- Real local demand audit: 95 development segments, 72 unique grid-days and
+  58 planned ERA5 batches; 27,031 per-segment samples (overlap included).
+  No local historical weather inputs were supplied, so available weather samples
+  are zero, **not a measured weather-model accuracy result**. All 95 surfaces
+  remain unknown; four segments retain manual adverse-weather labels and the
+  other 91 retain unknown weather. No annotations were overwritten.
+- Reviewed official low-cost options in `tools/physical_model/README.md`:
+  Meteostat public station-year dumps are the recommended zero-data-cost wind
+  pilot; Visual Crossing offers limited free commercial access; Open-Meteo
+  remains the simplest ERA5 integration but commercial history needs Professional
+  or higher. No account, subscription, provider terms acceptance or credential
+  authorization was established. Station/blended providers need separate
+  adapters and cannot pass sea-level pressure as surface-pressure density input.
+- The private grid/date plan must not be transmitted. Approve a public regional
+  or station-year bulk scope independent of athlete routes before acquisition;
+  enforce shared quotas/caching and match locally. Licensing/privacy, cache
+  population, real direction-aware matched accuracy and confirmed paved strata
+  remain explicit gates. No real weather improvement or universal fitting.
+- Validation: 50 focused weather/cohort/momentum tests passed; full available
+  suite 255 passed, 12 database-dependent skips. Persistent audit checksums pass.
+  Grade report layout and all existing representative map/line plots are unchanged.
+
+Progress 2026-12-01, public US station pilot:
+- Added an explicit, rate-limited public-month downloader and offline immutable
+  IEM ASOS importer. The pilot acquired all available routine observations in
+  the 50 US state networks for every UTC day of January 2026, not ride-specific
+  stations, coordinates, identifiers or days. All 31 raw public responses and
+  normalized cache entries are checksummed; actual retrieval timestamps and
+  public request scope are recorded outside the repository. No API credentials,
+  Strava refetches or athlete data were transmitted.
+- Added opt-in density estimation from temperature, humidity/dew point and
+  rider altitude using reported sea-level pressure, or labeled standard
+  sea-level pressure if unavailable. Direct surface pressure takes priority.
+  Missing wind is never silently replaced; ambiguous station observations are
+  discarded and counted. ASOS precipitation remains unknown because its
+  accumulation windows differ. Wind-only strata remain separate from manual
+  weather/surface annotations; low measured wind does not establish dry or
+  locally sheltered conditions.
+- Reverified the lock, its five source hashes and all 45 development raw streams;
+  25 holdout segments remain unopened. On this single public month, 5 of 45
+  development activities and 9 of 95 segments have matched weather. These nine
+  have 100% sample weather availability and 99.54% mean modeled-distance
+  coverage; all 2,680 per-segment density samples use the sea-level-pressure
+  estimate, with none using the standard-pressure fallback. All nine surfaces
+  are unknown. Seven wind strata are calm and two moderate; four retain manual
+  adverse-weather annotations despite the station-derived wind labels.
+- Across the five covered activities, weighting activities equally after
+  averaging their covered segments, speed MAE is 1.3695 m/s for matched
+  zero-wind and 1.4468 m/s with weather; absolute time error is 10.9601% and
+  10.8215%, respectively. Wind-only MAE is 1.4611 m/s. All variants have zero
+  mean failed samples and the same mean distance coverage. This small,
+  unknown-surface, mostly low-wind pilot does **not** establish overall
+  improvement, paved-road calibration, provider suitability or universal
+  parameter changes. Uncovered segments are retained in diagnostics.
+- Private offline reports preserve speed, power, grade, headwind and exact
+  direction-marked segment maps. Source/report checksums verified. Next:
+  broader non-route-derived public months, station coverage and representativeness,
+  manual paved review, and development-only high-wind matched comparisons.
+- Final validation: 261 full-suite tests passed, with 12 database-dependent
+  skips. The private report's recorded code hashes match the final implementation.
+
+Progress 2026-12-01, broad development weather and near-surface sensitivity:
+- Downloaded 11 additional complete public calendar months in sequential
+  nationwide station batches; reused the verified public January month.
+  The fixed 923-station catalog selects one January-observed station near
+  each occupied one-degree cell center independently of athlete routes.
+  All 70 required development UTC days, including two-hour brackets, were
+  selected locally and imported; public source checksums and receipts, frozen
+  lock/source hashes and 45 development streams were verified. No Strava
+  refetch, route upload or credentials. All 25 holdout segments remain closed.
+- Added an opt-in neutral logarithmic mean-wind height approximation, preserving
+  reference vectors and gust-based strata. A nominal 10 m reference, 2 m
+  target and 0.03 m open-grass roughness produce a 0.72295 multiplier. This is
+  not measured rider-level wind or a local shelter/stability model, and does
+  not change application defaults. Private maps show white rider-travel and
+  amber air-flow direction arrows, alongside speed/power/grade/headwind lines.
+- Weather was available for some modeled intervals on 43/45 development
+  activities and 73/95 segments; average activity sample availability was
+  82.02%. All 95 manual surface labels remain unknown; 91 manual weather
+  labels remain unknown and four adverse. Station coverage and exposure
+  remain limitations, and no paved-road calibration follows.
+- Whole-activity timing compares only identical eligible masks. For full
+  weather, 30 covered activities had mismatched solver-failure masks at 10 m
+  (28 at 2 m); two activities had no eligible weather. On the common 13
+  comparable activities (nine training, four validation), equal-activity
+  mean absolute modeled-interval timing error was 10.0176% for matched zero
+  wind, 8.6383% for nominal 10 m weather, and 9.3252% for 2 m weather.
+  Mean modeled moving-distance coverage was 76.32%; this is not full elapsed
+  time. Nine of 13 improved with either weather variant. For wind-only, the
+  separate common 14-activity subset gave 9.6426%, 7.8632% and 8.5510%,
+  respectively; these 14 are not the same cohort as the 13 full-weather rides.
+- On the common 70 comparable segments across 36 activities, equal-activity
+  speed MAE was 1.6274 m/s at matched zero wind, 1.6890 m/s at nominal 10 m,
+  and 1.6264 m/s at 2 m. The strong-or-gusty stratum (seven segments, four
+  activities) worsened from 1.1295 to 1.8533 and 1.5115 m/s, respectively.
+  These selected, single-rider results show sensitivity, not a general
+  improvement or a safe universal correction. Next gates are synchronized
+  failure-aware activity comparison, better representative weather coverage,
+  independently confirmed paved surfaces, and untouched holdout validation.
+- Both private reports, maps and their recorded implementation hashes were
+  checksum-verified; they retain exact GPS and must not be shared. Full
+  available test suite: 268 passed, 12 database-dependent skips.
+- On the 12 activities comparable across both wind heights and both density
+  variants, mean absolute modeled-interval timing error was 10.06% without
+  wind, 8.13% at 10 m wind-only, 8.67% at 10 m with density, 8.87% at 2 m
+  wind-only, and 9.40% at 2 m with density. Mean moving-time coverage was
+  74.65%. Across 70 common segments, 10 m full weather worsened speed MAE
+  from 3.64 to 3.78 mph; 2 m full weather was effectively unchanged at
+  3.64 mph. Aggregate timing gains do not imply better local speed predictions.
+
+Follow-up, frozen earlier-year wind comparison (2026-12-20):
+- No unadjusted wind arm. Fixed-density calm vs 2 m wind, identical measured
+  intervals and rider parameters; net finish error is secondary. Selection,
+  exclusions and metrics are specified in `tools/physical_model/README.md`.
+- The prior-year archive yielded 678 preselected windows across 226 rides.
+  The cached October pilot matched 38 of 54 windows across 15 of 18 rides.
+  Equal-ride duration-weighted absolute speed error increased from 2.75 to
+  3.11 mph; only 4/15 rides improved. Tailwind bins regressed across all
+  three grades. These are replay diagnostics on one rider, not optimal power
+  targets or grounds to tune a universal wind or CdA correction.
+
+Progress 2026-12-01, exploratory personal temperature/CdA sensitivity:
+- Added an offline, opt-in segment replay using the checksummed 2 m-wind
+  weather experiment. Segment-mean temperature scales CdA linearly from no
+  uplift at 20 C to a capped cold uplift at 0 C. A training-only grid selects
+  at most 10% at 0 C by equal-activity segment speed MAE; the applied
+  illustrative adjustment is half the selected value, capped at 5%.
+  Temperatures do not establish clothing or a measured personal CdA.
+- All compared candidates use the same eligible interval masks, at least
+  95% sample weather and modeled-distance coverage. The search used 61
+  training segments from 30 activities; eight validation segments from six
+  activities were kept separate. Twenty-six development segments lacked the
+  required weather coverage. The 25 holdout segments remain closed.
+- The training search reached its 10% upper boundary, so an optimum was not
+  identified. Its halved illustrative curve is +5% at 0 C, +2.5% at 10 C,
+  and zero at or above 20 C. Training speed MAE changed from 1.8551 to
+  1.8347 m/s, and validation speed MAE from 0.8144 to 0.8123 m/s. Mean
+  absolute modeled-interval time error changed from 11.7032% to 11.4198%
+  for training and 5.8921% to 5.8575% for validation. These are averages of
+  segment errors within each equally weighted activity, not full-ride timing.
+- The five coldest-band validation segments (0 to <10 C, three activities)
+  worsened slightly: speed MAE 0.8877 to 0.8904 m/s. All surfaces are unknown;
+  wind, shelter, position, braking and surface confound the sensitivity.
+  The tiny aggregate validation change does not establish a clothing effect
+  or a safe rider calibration. No universal/default or runtime behavior changed.
+- The private report records source/implementation hashes and shows baseline
+  and adjusted speed/time plots with grade, power, headwind and directional
+  wind/segment maps, including the worst regression. Keep its exact GPS local.
+- Validation: 66 focused tests and 271 full-suite tests passed; 12
+  database-dependent tests skipped.
+
 ### Outstanding Deployment Requirements and Decisions
 
 Requirements before a multi-user deployment:

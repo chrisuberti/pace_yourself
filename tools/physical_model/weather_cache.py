@@ -115,6 +115,19 @@ def normalize_open_meteo(payload: dict, request: dict, source_id: str) -> pd.Dat
     return result
 
 
+def request_identity(request: dict) -> tuple[str, str]:
+    """Share credential-free canonical request keys between planning and import."""
+    allowed = {
+        "latitude", "longitude", "start_date", "end_date", "hourly",
+        "models", "timezone", "wind_speed_unit", "timeformat", "elevation",
+    }
+    if set(request).difference(allowed):
+        raise ValueError("Unsupported request fields (credentials must not enter this cache)")
+    canonical = json.dumps(request, sort_keys=True, separators=(",", ":"), allow_nan=False)
+    source_id = hashlib.sha256(canonical.encode()).hexdigest()
+    return canonical, source_id
+
+
 def import_response(
     response_path: Path, request_path: Path, cache_dir: Path, *, retrieved_at: str,
 ) -> Path:
@@ -124,14 +137,7 @@ def import_response(
     if pd.isna(retrieved) or retrieved.tzinfo is None:
         raise ValueError("retrieved_at must include a timezone")
     request = json.loads(request_path.read_text())
-    allowed = {
-        "latitude", "longitude", "start_date", "end_date", "hourly",
-        "models", "timezone", "wind_speed_unit", "timeformat", "elevation",
-    }
-    if set(request).difference(allowed):
-        raise ValueError("Unsupported request fields (credentials must not enter this cache)")
-    canonical = json.dumps(request, sort_keys=True, separators=(",", ":"), allow_nan=False)
-    source_id = hashlib.sha256(canonical.encode()).hexdigest()
+    canonical, source_id = request_identity(request)
     payload = json.loads(response_path.read_bytes())
     normalized = normalize_open_meteo(payload, request, source_id)
     target = cache_dir / source_id
@@ -188,7 +194,9 @@ def load_weather_cache(cache_dir: Path) -> tuple[pd.DataFrame, list[dict]]:
                 raise ValueError(f"Cached weather checksum mismatch: {filename}")
         frames.append(pd.read_csv(path.parent / "hourly.csv"))
         provenance.append(metadata)
-    return pd.concat(frames, ignore_index=True), provenance
+    weather = pd.concat(frames, ignore_index=True)
+    weather["timestamp"] = pd.to_datetime(weather["timestamp"], utc=True, errors="raise")
+    return weather, provenance
 
 
 def main() -> None:

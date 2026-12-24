@@ -105,8 +105,43 @@ single runtime path.
   resolution, retrieval/source timestamps and attribution. It sends no requests
   or athlete locations. The weather evaluator keeps holdout closed and compares
   against a zero-wind baseline with identical missing-weather resets, reporting
-  coverage/failures separately. Real-weather acquisition and archive-level
-  acceptance remain pending, not inferred from synthetic tests.
+  coverage/failures separately. A small public-station pilot has been measured;
+  archive-level acceptance remains pending.
+- `plan_weather_acquisition.py` verifies frozen sources and development streams,
+  deduplicates private ERA5 grid/day demand into <=14-day batches and optionally
+  audits real cache coverage with the shared direction/density interpolator.
+  It rejects whole-activity holdout overlap and preserves manual annotations.
+  Its checksummed output always marks acquisition blocked; private grid/date
+  demand is not an uploadable request schedule. Provider acquisition must use
+  approved public regional/station bulk inputs and local matching. There is no
+  application network path. Sea-level pressure cannot stand in for surface pressure.
+- The US research pilot may explicitly download a complete public calendar
+  month of all 50 state ASOS networks, without athlete/station/route queries.
+  The rate-limited downloader preserves checksummed raw daily responses and
+  receipts; the offline importer preserves provider and missing-data provenance.
+  Optional density estimation uses sample elevation and reported sea-level
+  pressure, or explicitly labeled standard sea-level pressure when absent.
+  These approximations never silently replace direct surface pressure, default
+  runtime behavior or missing wind. IEM precipitation is intentionally unknown.
+- For broader public months, a fixed nationwide one-degree station catalog is
+  derived independently of routes from the verified public January reference.
+  Full-month station batches are rate-limited and checksummed; a separate
+  offline builder selects development dates, verifies provenance and keeps
+  holdout closed. The evaluator reports equal-activity matched timing only for
+  identical eligible intervals, with coverage and failures; this is not full
+  elapsed time. Local maps use white travel arrows and amber air-flow arrows.
+- Weather enrichment scales nominal 10 m mean wind vectors to 2 m before
+  projecting them onto travel direction. Unadjusted wind is not a replay arm.
+  The frozen earlier-year comparison holds density fixed and uses absolute
+  interval speed error integrated over observed time, normalized per ride.
+  Reference wind and gusts remain available for provenance/stratification;
+  no shelter, atmospheric-stability or station-exposure correction is implied.
+  Runtime defaults and universal parameters remain unchanged.
+- A separate offline temperature/CdA sensitivity uses segment-mean
+  temperature, a bounded training-only candidate grid and half the selected
+  uplift. It checks matching masks and coverage, reports validation separately
+  and retains exact-GPS plots locally. Unknown clothing, surface and wind
+  confound the estimate; it is not deployed calibration or a universal default.
 
 ### Recurring Terrain Clustering
 - `Course.preview_clustering_segmentation()` and `Course.auto_segmentation()`

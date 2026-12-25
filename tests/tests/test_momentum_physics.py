@@ -40,6 +40,47 @@ class TestLongitudinalForces:
 
         assert dynamics["acceleration"] == pytest.approx(0.0, abs=1e-8)
 
+    @pytest.mark.parametrize("power,wind,rho", [
+        (250, -5.0, 1.225),   # headwind
+        (250, 5.0, 1.225),    # tailwind below rider speed
+        (50, 15.0, 1.225),    # tailwind above calm speed: drag must push
+        (250, 0.0, 0.9),      # thin air
+        (250, -5.0, 1.4),     # dense air into a headwind
+    ])
+    def test_steady_state_parity_with_wind_and_air_density(
+            self, power, wind, rho):
+        """Steady-state and dynamic kernels share signed drag and density.
+
+        Regression: the steady-state solver squared relative air speed, so
+        a tailwind faster than the rider resisted instead of pushing, while
+        the dynamic kernel already used signed drag.
+        """
+        speed = calculate_speed_and_plot(
+            power, mass=80, CdA=0.30, Crr=0.004, gradient=0.0,
+            v_wind=wind, rho=rho,
+        )["speed_mps"]
+
+        dynamics = calculate_longitudinal_acceleration(
+            power=power,
+            speed=speed,
+            mass=80,
+            CdA=0.30,
+            Crr=0.004,
+            gradient=0.0,
+            v_wind=wind,
+            rho=rho,
+        )
+
+        assert dynamics["acceleration"] == pytest.approx(0.0, abs=1e-8)
+
+    def test_strong_tailwind_pushes_rider_past_calm_speed(self):
+        calm = calculate_speed_and_plot(
+            50, mass=80, CdA=0.30, Crr=0.004)["speed_mps"]
+        pushed = calculate_speed_and_plot(
+            50, mass=80, CdA=0.30, Crr=0.004, v_wind=15.0)["speed_mps"]
+
+        assert pushed > 15.0 > calm
+
     def test_zero_power_downhill_accelerates_at_moderate_speed(self):
         dynamics = calculate_longitudinal_acceleration(
             power=0,
@@ -153,3 +194,56 @@ class TestDynamicIntegration:
                 distance=10,
                 initial_speed=0.0,
             )
+
+
+class TestOptimizerAirDensity:
+    """Air density is explicit plumbing; defaults preserve prior behavior."""
+
+    def test_default_density_matches_explicit_standard_density(self):
+        optimizer = _optimizer()
+
+        assert optimizer._speed_for_power(
+            250, 0.0, allow_fallback=False) == pytest.approx(
+                optimizer._speed_for_power(
+                    250, 0.0, allow_fallback=False, air_density=1.225))
+
+    def test_thinner_air_is_faster_steady_state_and_dynamic(self):
+        optimizer = _optimizer()
+
+        thin = optimizer._speed_for_power(
+            250, 0.0, allow_fallback=False, air_density=0.9)
+        standard = optimizer._speed_for_power(
+            250, 0.0, allow_fallback=False, air_density=1.225)
+        assert thin > standard
+
+        thin_time, thin_speed, _ = optimizer._integrate_distance_step(
+            power=250, gradient=0.0, distance=1000,
+            initial_speed=standard, air_density=0.9)
+        standard_time, standard_speed, _ = optimizer._integrate_distance_step(
+            power=250, gradient=0.0, distance=1000,
+            initial_speed=standard, air_density=1.225)
+        assert thin_time < standard_time
+        assert thin_speed > standard_speed
+
+    @pytest.mark.parametrize("air_density", [0.0, -1.0, np.nan, np.inf])
+    def test_invalid_air_density_is_rejected_not_fallen_back(
+            self, air_density):
+        optimizer = _optimizer()
+
+        with pytest.raises(ValueError, match="Air density"):
+            optimizer._speed_for_power(250, 0.0, air_density=air_density)
+        with pytest.raises(ValueError, match="Air density"):
+            optimizer._integrate_distance_step(
+                power=250, gradient=0.0, distance=100,
+                initial_speed=5.0, air_density=air_density)
+
+    @pytest.mark.parametrize("wind", [np.nan, np.inf, -np.inf])
+    def test_non_finite_wind_is_rejected_not_fallen_back(self, wind):
+        optimizer = _optimizer()
+
+        with pytest.raises(ValueError, match="wind finite"):
+            optimizer._speed_for_power(250, 0.0, wind=wind)
+        with pytest.raises(ValueError, match="wind finite"):
+            optimizer._integrate_distance_step(
+                power=250, gradient=0.0, distance=100,
+                initial_speed=5.0, wind=wind)

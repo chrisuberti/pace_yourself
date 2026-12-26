@@ -124,7 +124,7 @@ def calculate_speed_and_plot(Power, rho=1.225, CdA=0.3, Crr=0.005, mass=75,
 
     # Define the power equation as a function of speed
     def power_equation(v):
-        return ((1 / 2) * rho * CdA * (v - v_wind)**2 +
+        return ((1 / 2) * rho * CdA * (v - v_wind) * abs(v - v_wind) +
                 m * g * np.sin(np.arctan(gradient)) +
                 m * g * Crr * np.cos(np.arctan(gradient))) * v - Power
 

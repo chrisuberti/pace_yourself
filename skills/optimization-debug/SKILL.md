@@ -45,3 +45,17 @@ Regression test: [tests/tests/test_optimization_boundary_contract.py](../../test
 
 ## Known equal-segmentation fix
 Equal segmentation uses the per-segment fallback path. If a consumer still expects legacy aggregate columns, keep the alias fields mirrored in `optimization.py` results.
+
+## Learnings: Archived Grade Evaluation
+
+- Replay kernels consume interval grade: derive it from smoothed elevation
+  difference divided by traveled distance, not centered point-grade applied at
+  interval endpoints. The latter can advance climbing work into a preceding
+  zero-power coast and introduce false stalls.
+- Savitzky-Golay filtering requires equally spaced samples. Use an evenly spaced
+  distance grid including both endpoints; appending a fractional last step to a
+  1 m grid can invent an extreme endpoint slope. Test a sustained slope ending
+  with a sub-meter distance step as well as total elevation-work conservation.
+- Use the checksummed local cohort workflow in
+  [the physical-model tools](../../tools/physical_model/README.md); inspect
+  coverage/failures alongside errors and keep whole-activity holdout closed.

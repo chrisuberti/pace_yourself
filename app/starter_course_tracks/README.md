@@ -25,7 +25,7 @@ segment 1532085. Its geometry is map-matched to OpenStreetMap's bicycle network,
 and its smoothed terrain elevation comes from the USGS NED 10 m dataset through
 OpenTopoData. Its DEM-derived gain is approximately 93 m; VeloViewer's raw
 activity-derived profile reports more gain because it retains GPS elevation
-noise. The app's canonical `Course` smoothing reports approximately 70 m, which
+noise. The app's canonical 40 m distance-based `Course` smoothing reports approximately 92 m, which
 is the value shown in the starter selector and course summary.
 
 `prospect_park_loop.csv` follows the official 3.35-mile, counterclockwise Park
@@ -45,5 +45,11 @@ Mercer Island Park & Ride. Its Ride with GPS route is used only to establish
 the intended identity and direction; committed geometry is OSM map-matched and
 elevation is independently sampled from USGS NED. The starter metadata uses the
 canonical processed gain rather than the noisier raw DEM accumulation.
+
+Starter selector gains are rounded totals from the canonical 40 m
+distance/elevation processing, not the previous point-count smoother. Updating
+processing can change cumulative gain without changing any source track:
+Box Hill 133 m, Hawk Hill 136 m, Central Park 92 m, Prospect Park 47 m,
+Mt. Lemmon 1,716 m, Mercer Island 189 m and Alpe d'Huez 1,137 m.
 
 Schematic Zwift routes are intentionally excluded from the starter catalog.

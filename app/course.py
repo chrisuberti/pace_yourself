@@ -8,6 +8,7 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 import os
 from dotenv import load_dotenv
+from app.grade import distance_elevation_profile
 import os
 load_dotenv()
 route_path = os.getenv('ROUTE_PATH')
@@ -306,7 +307,8 @@ class Course:
                  smoothing_max_window: int = 101,
                  smoothing_polyorder: int = 2,
                  max_gradient: float = 25.0,
-                 gradient_window_distance: float = 50.0):
+                 gradient_window_distance: float | None = None,
+                 grade_method: str = "distance"):
         """
         Initialize a Course object.
         
@@ -314,14 +316,18 @@ class Course:
             df: DataFrame with GPS data (lat, lon, altitude at minimum)
             skip_processing: If True, assume df is already processed (has gradient, 
                            cumulative_distance, etc.). Used when loading from database.
-            smoothing_target_distance: Target distance in meters for smoothing window (default: 100m)
+            smoothing_target_distance: Legacy target smoothing distance (default: 100m)
             smoothing_min_window: Minimum number of points for smoothing window (default: 51)
             smoothing_max_window: Maximum number of points for smoothing window (default: 101)
             smoothing_polyorder: Polynomial order for Savitzky-Golay filter (default: 2)
             max_gradient: Maximum allowed gradient in percent, values beyond are clamped (default: 25%)
-            gradient_window_distance: Half-width in meters of the distance window used to
-                                      compute gradient as rise/run (default: 50m -> 100m window).
-                                      Avoids dividing by tiny per-point GPS distances.
+            gradient_window_distance: Half-width of the grade smoothing window.
+                                      Defaults to 20m (40m full window) for distance
+                                      processing, 50m for legacy processing.
+            grade_method: "distance" shares the validated uniform-distance
+                          elevation/interval-grade kernel with replay. "legacy"
+                          retains previous point-count smoothing for comparison.
+                          Already processed courses are never recalculated.
         """
         self.df = df.copy()
         
@@ -331,7 +337,13 @@ class Course:
         self.smoothing_max_window = smoothing_max_window
         self.smoothing_polyorder = smoothing_polyorder
         self.max_gradient = max_gradient
-        self.gradient_window_distance = gradient_window_distance
+        if grade_method not in ("distance", "legacy"):
+            raise ValueError("grade_method must be 'distance' or 'legacy'")
+        self.grade_method = grade_method
+        self.gradient_window_distance = (
+            gradient_window_distance if gradient_window_distance is not None
+            else (20.0 if grade_method == "distance" else 50.0)
+        )
         
         if skip_processing:
             # Data already processed - just validate required columns exist
@@ -379,6 +391,22 @@ class Course:
         self.df["distance"] = np.hypot(delta_lat_m, delta_lon_m).fillna(0)
         # Calculate the cumulative distance
         self.df["cumulative_distance"] = self.df["distance"].cumsum()
+
+        if self.grade_method == "distance":
+            smoothed, grade = distance_elevation_profile(
+                self.df["cumulative_distance"].to_numpy(),
+                self.df["altitude"].to_numpy(),
+                window_m=self.gradient_window_distance * 2,
+            )
+            if not np.isfinite(grade).all():
+                raise ValueError("Course needs at least 2 m of valid traveled distance")
+            self.df["altitude_smoothed"] = smoothed
+            self.df["gradient_unclipped"] = grade
+            self.df["gradient"] = np.clip(grade, -self.max_gradient, self.max_gradient)
+            self.df["delta_altitude"] = self.df["altitude_smoothed"].diff()
+            self.df["height_gain"] = self.df["delta_altitude"].clip(lower=0)
+            self.df["height_loss"] = -self.df["delta_altitude"].clip(upper=0)
+            return
         
         # Smooth altitude data to reduce GPS noise before gradient calculation
         # Use adaptive window based on point density

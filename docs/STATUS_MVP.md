@@ -383,12 +383,36 @@ Current official references:
 ## MVP Streamlit UX Workplan
 
 ### Platform Decision
+Detailed execution and model handoff:
+[Frontend Rebuild Workplan](./FRONTEND_REBUILD_WORKPLAN.md).
+This explicitly requested document contains the current branch/runtime facts,
+Atelier + Contour design brief, proposed API/state/job contracts, phase gates,
+validation matrix, and a copy-paste MAI Code continuation brief. This status
+document remains the master operational index.
+
 **Revised by owner direction, 2026-12-01:** rebuild the frontend with React +
 TypeScript + Vite, using Atelier's approachable coaching and Contour's map-first
 workspace. The previous Streamlit-native result slice is a functioning reference,
 not completion of the requested frontend rebuild.
 
-**Immediate review gate:** working React mockups first, before backend migration.
+**Review progress:** working React mockups were delivered and positively received.
+The next working direction is Course Room's map-first shell with Field Notes'
+coaching tone. The owner selected that blend for initialization, direct
+starter-plan entry, and a Phase 0 + real-starter-course/manual-rider slice.
+The product root now uses actual geometry through FastAPI and keeps the design
+studies behind `?design=1#...`. It supports explicit terrain tuning, real
+constant/variable optimization jobs, target-watt results and stale
+recalculation. Jobs are bounded and in-process, so API-restart persistence,
+Strava, authenticated storage, uploads, and production jobs remain pending.
+The active course is now a primary header control. Its drawer makes the three
+course-source paths explicit: real starter courses, a visibly gated Strava
+segment flow, and a visibly gated CSV upload flow. Opening or switching a source
+does not make a Strava or upload request.
+The default product view contains no pre-result "steepest climb/descent" or
+effort selectors: after selecting a course and reviewing rider/terrain setup,
+the prominent action is Optimize plan. Target-effort selectors appear only
+after a successful result.
+
 `frontend/` provides three distinct compositions:
 - **Route Studio:** a compact navigation rail, prominent map with section cards,
   a coordinated coaching panel, and a pacing timeline.
@@ -397,20 +421,23 @@ not completion of the requested frontend rebuild.
 - **Course Room:** an immersive map workspace with a floating briefing,
   selected-section callout, docked profile, and explicit mobile map/briefing views.
 
-All three share local, synthetic data and interactive map/profile/card selection.
+The three design-reference routes share synthetic data and interactive
+map/profile/card selection. The product root separately uses real starter geometry.
 Course/rider dialogs preserve draft versus applied inputs, explicit preview
 updates, previous-plan warnings, and synthetic CSV provenance. No real API,
 Strava, account, persistence, or optimization connection is implied. Their timing
 figures remain illustrative after edits; mock target scaling is not physics.
 
-After design approval, the intended backend is FastAPI around existing Python
+The intended backend is FastAPI around existing Python
 domain code, with explicit job status, server-side user/session ownership, and
 validated persistence/OAuth behavior. Do not port Streamlit session orchestration
 into API routes or call the mockups production-ready. No backend migration is
-part of this mockup-first step.
+part of the design-mode routes.
 
 Mockup validation: TypeScript checks and the Vite production build pass; seven
-focused fixture/snapshot/export tests pass. Real-browser checks covered all
+focused fixture/snapshot/export tests passed in the original prototype. The
+initialized product slice adds real-domain/API-boundary coverage for 15 total
+frontend tests and an eight-test FastAPI contract set. Real-browser checks covered all
 three layouts at 1440px, 768px, and 390px, including pointer-linked map/profile
 selection with no horizontal page overflow. Keyboard navigation, native dialog
 focus, draft cancellation, stale snapshots, explicit updates, actual demo CSV
@@ -626,6 +653,20 @@ Validation on `ui/atelier-contour`:
   runtime exceptions. Both configured light and dark themes rendered. Real
   authenticated OAuth/API interaction and unfamiliar-rider usability remain
   unverified, not implied by the guest and mocked/integration coverage.
+- React/FastAPI connected slice: **249 Python tests** pass with disposable
+  PostgreSQL; the Vite production build and **15 frontend tests** pass. Live
+  Central Park constant/variable jobs produced real target watts and completion
+  comparisons. Changing terrain to 10 equal sections correctly marked the prior
+  result stale, preserved it, and completed a replacement job. The responsive
+  result rendered at 390px without page overflow. Applying Alpe d'Huez immediately
+  refit the Leaflet/OpenStreetMap.DE basemap to the new 700-point route while the
+  Central Park result remained visibly stale. A dedicated constant-vs-variable
+  elapsed-time comparison chart now follows the power/elevation plot and calls
+  out CP, constant target power, variable outcome, and final time gain.
+  Result charts now have compact/expanded map modes, guarded map exploration,
+  sticky Map/Analysis/Time navigation, direct analysis jumps, and smart
+  post-completion scrolling when the rider remains idle during computation.
+  Current jobs are process-local.
 
 ### Target Experience
 - Lead with actionable rider guidance and a graphical course/pacing story;

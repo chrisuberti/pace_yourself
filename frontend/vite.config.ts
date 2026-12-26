@@ -3,6 +3,11 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig({
   plugins: [react()],
-  server: { strictPort: true },
+  server: {
+    strictPort: true,
+    proxy: {
+      '/api': 'http://127.0.0.1:8000',
+    },
+  },
   preview: { strictPort: true },
 });

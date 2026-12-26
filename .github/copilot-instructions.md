@@ -7,16 +7,25 @@
 - When installing packages, use the venv's pip: `.venv/bin/pip`
 
 ## Project Overview
-- This is a cycling performance optimization application using Streamlit
+- This is a cycling performance optimization application; Streamlit is the
+  functional reference while the custom frontend is rebuilt in React
 - The project uses Strava API for activity data integration
 - Persistence: PostgreSQL for auth, rider, course, segmentation, and result stores. Rider/result ownership, explicit shared/private course policy, and SQLite backfill validation remain deployment gates.
 - Entry point: `main.py` (run with `streamlit run main.py`)
-- Functional reference: pages_vibe runtime path; the approved custom frontend starts with design previews under `frontend/`. Legacy paths remain reference-only.
+- Functional reference: pages_vibe runtime path; the approved custom frontend
+  is under `frontend/`, with a canonical product root and retained design routes.
+  Legacy paths remain reference-only.
 
 ## Frontend Rebuild Decision
 - The owner selected a genuine React + TypeScript + Vite frontend blending Atelier-style rider coaching with Contour's map-first layout. Do not treat another Streamlit theme/layout pass as the requested rebuild.
-- `frontend/` currently contains synthetic, interactive design previews for approval. Keep fixtures and demo exports explicitly labeled; do not imply that OAuth, persistence, real routes, or optimizer integration are implemented.
-- FastAPI around the existing Python domain engine is the intended integration boundary after design approval. Streamlit remains the functioning reference during migration; never import Streamlit orchestration into the new frontend/API.
+- `frontend/` currently serves real starter-course, terrain, manual-rider and
+  local optimization jobs at `/`, with synthetic design references at
+  `?design=1#...`. Keep fixtures and demo exports explicitly labeled. Jobs are
+  in-process only; OAuth, durable persistence and Strava integration are not implemented.
+- FastAPI around the existing Python domain engine is the integration boundary.
+  Streamlit remains the functioning reference during migration; never import
+  Streamlit orchestration into the new frontend/API. Current HTTP adapters live
+  under `app/api/`.
 
 ## Architecture & Key Modules
 - **`app/optimization.py`** - `CourseOptimizer` class: race simulation, constant power optimization, pacing analysis

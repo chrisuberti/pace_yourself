@@ -1,26 +1,38 @@
 # Architecture (Condensed)
 
-## Frontend Rebuild (Design Preview Stage)
+## Frontend Rebuild (Initialized Real-Data Slice)
 The owner selected React + TypeScript with Vite for a genuine custom frontend,
 not a Streamlit reskin. `frontend/` contains three working Atelier + Contour
-layout studies: Route Studio, Field Notes, and Course Room. React owns local
-preview state and linked schematic map/profile/advice selection. Native dialogs
-hold draft demo inputs; applying inputs marks the previous preview stale until
-an explicit update. Demo CSV export follows the displayed snapshot and labels
-its synthetic origin and stale/current state.
+layout studies: Route Studio, Field Notes, and Course Room. The product root is a
+single Course Room/Field Notes composition; the three studies are retained under
+`?design=1#...` routes. React owns draft course/rider state and selected
+course-context markers.
 
-These are synthetic frontend prototypes only. No FastAPI endpoints, Strava
-connection, persistence, production course ingestion, or real optimization are
-connected. Vite builds a static bundle; original SVG graphics need no external
-tiles or font services. The intended next integration boundary is FastAPI around
-the existing Python core, with deployment/auth/job-state contracts to be
-implemented and validated separately. The Streamlit runtime below remains the
-functional reference, not the architecture of the new React screens.
+FastAPI under `app/api/` now exposes real starter-catalog geometry and explicit
+manual-rider validation, explicit segmentation previews, and guest-scoped
+optimization jobs. Vite proxies same-origin `/api` calls to port 8000 in
+development. The map/elevation SVGs consume processed GPS coordinates rather
+than synthetic route shapes. Optimization uses the existing `CourseOptimizer`
+and detailed simulation, then serializes the recommended immutable snapshot.
+A cookie marks the current guest session; jobs are held by a bounded single-worker
+in-process executor and are lost on API restart. No durable guest workspace is
+persisted yet.
+
+Strava, PostgreSQL-backed workspace/job storage, production course ingestion,
+and authenticated persistence are not connected. Design routes remain synthetic
+and explicitly labeled. Vite builds a static bundle. The real product map uses
+Leaflet with muted OpenStreetMap.DE tiles, required attribution, automatic route
+fitting, grade-colored route overlays, and selected-interval highlighting. The
+tile pane is intentionally desaturated/low-contrast beneath the route. If
+tiles fail, the actual route remains visible against a neutral surface.
+Production tile-provider terms remain a deployment review item.
+Deployment/auth/job-state contracts and the durable worker remain to be
+implemented. The Streamlit runtime below remains the functional workflow reference.
 
 ## System Overview
-Pace Yourself is a Streamlit application for cycling course optimization. The
-active product architecture uses a tab-styled workflow navigator centered on a
-single runtime path.
+Pace Yourself's working reference is a Streamlit application for cycling course
+optimization. The new React frontend is being built alongside it through a
+typed FastAPI boundary; it does not yet replace the complete reference workflow.
 
 ## Runtime Flow
 1. main.py starts the app and routes to Race Lab.
@@ -36,6 +48,9 @@ single runtime path.
 
 ## Active Module Boundaries
 ### UI
+- `frontend/src/ProductApp.tsx`
+- `frontend/src/realGraphics.tsx`
+- `frontend/src/api/client.ts`
 - pages_vibe/01_Race_Lab.py
 - pages_vibe/tabs/state.py
 - pages_vibe/tabs/tab_course.py
@@ -44,6 +59,10 @@ single runtime path.
 - pages_vibe/tabs/tab_optimization.py
 
 ### Domain/Core
+- `app/api/main.py`
+- `app/api/services.py`
+- `app/api/schemas.py`
+- `app/api/jobs.py`
 - app/course.py
 - app/optimization.py
 - app/cycling_physics.py

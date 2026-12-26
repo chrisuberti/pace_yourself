@@ -26,6 +26,7 @@ scripts/
 docs/*
 !docs/ARCHITECTURE.md
 !docs/STATUS_MVP.md
+!docs/FRONTEND_REBUILD_WORKPLAN.md
 notes/
 *.ps1
 .vscode/

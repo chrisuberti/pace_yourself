@@ -844,40 +844,6 @@ a:focus-visible,
   font: 500 9.5px "IBM Plex Mono", monospace;
 }
 
-.segment-ribbon {
-  display: flex;
-  gap: 3px;
-  min-height: 38px;
-  margin-top: 8px;
-}
-
-.segment-ribbon button {
-  min-width: 30px;
-  padding: 5px 4px;
-  overflow: hidden;
-  border: 0;
-  border-radius: 7px;
-  color: #fff;
-  cursor: pointer;
-}
-
-.segment-ribbon button[aria-pressed="true"] {
-  box-shadow: inset 0 0 0 3px #fff, 0 0 0 2px var(--ink);
-}
-
-.segment-ribbon strong,
-.segment-ribbon small {
-  display: block;
-  font: 600 10px "IBM Plex Mono", monospace;
-  white-space: nowrap;
-}
-
-.segment-ribbon small {
-  margin-top: 1px;
-  font-size: 8.5px;
-  opacity: 0.82;
-}
-
 .plan-results {
   padding: 42px 18px 56px;
   border-top: 1px solid var(--line);
@@ -1327,12 +1293,6 @@ a:focus-visible,
     padding: 14px 15px;
   }
 
-  .step-1 .course-card,
-  .step-2 .course-card,
-  .step-3 .course-card {
-    display: none;
-  }
-
   .workflow-panel {
     top: 104px;
     right: 8px;
@@ -1373,14 +1333,6 @@ a:focus-visible,
 
   .category-card strong {
     font-size: 36px;
-  }
-
-  .segment-ribbon {
-    overflow-x: auto;
-  }
-
-  .segment-ribbon button {
-    flex: 0 0 54px !important;
   }
 
   .course-status {

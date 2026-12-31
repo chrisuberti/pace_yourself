@@ -301,7 +301,7 @@ export default function App() {
           </span>
         </nav>
 
-        <article className="course-card">
+        {activeStep === 0 && <article className="course-card">
           <div className="card-kicker">
             <span>Course</span>
             <span className="course-index">
@@ -326,11 +326,9 @@ export default function App() {
               <small>Geometry and elevation loaded from the production starter data.</small>
             </div>
           </div>
-          {activeStep === 0 && (
-            <button className="course-continue" type="button" onClick={() => navigate(1)}>
-              Segment this course <span aria-hidden="true">→</span>
-            </button>
-          )}
+          <button className="course-continue" type="button" onClick={() => navigate(1)}>
+            Segment this course <span aria-hidden="true">→</span>
+          </button>
           <div className="atlas-heading">
             <span>{atlasLabel}</span>
             <small>Choose a route</small>
@@ -342,7 +340,7 @@ export default function App() {
             label={atlasLabel}
             className="atlas-desktop"
           />
-        </article>
+        </article>}
 
         <div className="map-context">
           <strong>{selectedCourse.is_loop ? "Loop course · start and finish align" : "Follow the course direction"}</strong>
@@ -376,7 +374,7 @@ export default function App() {
 
       {result && <PlanResults result={result} />}
 
-      <section className="mobile-atlas" aria-labelledby="mobile-atlas-title">
+      {activeStep === 0 && <section className="mobile-atlas" aria-labelledby="mobile-atlas-title">
         <div className="mobile-atlas-heading">
           <div>
             <span className="eyebrow" id="mobile-atlas-title">{atlasLabel}</span>
@@ -390,7 +388,7 @@ export default function App() {
           onSelect={selectCourse}
           label={atlasLabel}
         />
-      </section>
+      </section>}
     </main>
   );
 }

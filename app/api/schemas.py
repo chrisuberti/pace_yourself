@@ -44,14 +44,14 @@ class StarterCourseDetail(StarterCourseSummary):
 class ManualRiderInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    height_m: float = Field(gt=1.4, lt=2.2)
-    weight_kg: float = Field(gt=35, lt=160)
+    height_m: float = Field(ge=1.4, le=2.2)
+    weight_kg: float = Field(ge=35, le=160)
     bike_type: BikeType
-    bike_mass_kg: float = Field(gt=4, lt=30)
+    bike_mass_kg: float = Field(ge=4, le=30)
     position: str
-    crr: float = Field(gt=0.0005, lt=0.03)
-    critical_power_w: float = Field(gt=50, lt=800)
-    w_prime_j: float = Field(gt=1000, lt=100000)
+    crr: float = Field(ge=0.0005, le=0.03)
+    critical_power_w: float = Field(ge=50, le=800)
+    w_prime_j: float = Field(ge=1000, le=100000)
 
     @field_validator("position")
     @classmethod
@@ -107,9 +107,15 @@ class SegmentationInput(BaseModel):
 
     @model_validator(mode="after")
     def validate_weights(self):
-        if self.steep_threshold <= self.flat_threshold:
+        if (
+            self.method == "terrain"
+            and self.steep_threshold <= self.flat_threshold
+        ):
             raise ValueError("Steep threshold must exceed the flat threshold.")
-        if abs(self.gradient_weight + self.bearing_weight - 1) > 0.001:
+        if (
+            self.method == "clustering"
+            and abs(self.gradient_weight + self.bearing_weight - 1) > 0.001
+        ):
             raise ValueError("Gradient and bearing weights must sum to 1.")
         return self
 

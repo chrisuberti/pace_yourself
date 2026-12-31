@@ -232,24 +232,51 @@ def _serialize_segmentation(
     ).reset_index(drop=True)
     summaries = []
     for sequence, row in segments.iterrows():
-        start_m = float(row.get('start_distance', 0) * 1000)
-        end_m = float(row.get('end_distance', 0) * 1000)
-        if 'start_distance' not in row:
-            cumulative = float(segments['distance_sum'].iloc[:sequence].sum() * 1000)
-            start_m = cumulative
-            end_m = cumulative + float(row.get('distance', row['distance_sum']) * 1000)
         distance_km = float(row.get('distance_sum', row.get('distance', 0)))
+        distance_m = distance_km * 1000
+        if 'end_distance' in row:
+            end_m = float(row['end_distance'] * 1000)
+            start_m = (
+                0.0
+                if sequence == 0
+                else float(summaries[-1]['end_m'])
+            )
+        else:
+            start_m = float(
+                segments['distance_sum'].iloc[:sequence].sum() * 1000
+            )
+            end_m = start_m + distance_m
         gradient_pct = float(row.get('gradient_mean', row.get('gradient', 0)))
-        band = classify_gradient_band(gradient_pct)
-        terrain = str(row.get('terrain', band))
+        segment_id = (
+            int(row['segment_id']) if 'segment_id' in row
+            else int(row['segment']) if 'segment' in row
+            else int(sequence + 1)
+        )
+        terrain_value = row.get('terrain')
+        terrain = str(terrain_value) if pd.notna(terrain_value) else ''
+        if not terrain:
+            assigned = (
+                course.df.loc[
+                    course.df['segment'].astype(int).eq(segment_id),
+                    'segment_terrain',
+                ]
+                if 'segment_terrain' in course.df.columns
+                and 'segment' in course.df.columns
+                else pd.Series(dtype=str)
+            )
+            terrain = (
+                str(assigned.iloc[0])
+                if not assigned.empty
+                else classify_gradient_band(gradient_pct)
+            )
         summaries.append({
             'sequence': int(sequence + 1),
-            'segment_id': int(row['segment_id']) if 'segment_id' in row else None,
+            'segment_id': segment_id,
             'occurrence': int(row['segment_occurrence']) if 'segment_occurrence' in row else None,
             'terrain': terrain,
             'start_m': start_m,
             'end_m': end_m,
-            'distance_m': float(row.get('distance_sum', distance_km)) * 1000,
+            'distance_m': end_m - start_m,
             'gradient_pct': gradient_pct,
             'elevation_m': (
                 float(row.get('altitude_mean', row.get('altitude')))

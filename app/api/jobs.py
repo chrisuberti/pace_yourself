@@ -19,6 +19,7 @@ _LOCK = threading.RLock()
 _JOBS: dict[str, dict] = {}
 _OWNER_FINGERPRINT_TO_JOB: dict[tuple[str, str], str] = {}
 _MAX_JOBS = 100
+_MAX_ACTIVE_JOBS_PER_OWNER = 2
 
 
 def submit_job(owner_id: str, request: OptimizationJobInput) -> OptimizationJob:
@@ -32,8 +33,17 @@ def submit_job(owner_id: str, request: OptimizationJobInput) -> OptimizationJob:
         existing = _JOBS.get(existing_id) if existing_id else None
         if existing and existing["status"] in ("queued", "running", "succeeded"):
             return OptimizationJob.model_validate(_public_job(existing))
-        queued = len([job for job in _JOBS.values()
-                      if job["status"] in ("queued", "running")])
+        active_jobs = [
+            job for job in _JOBS.values()
+            if job["status"] in ("queued", "running")
+        ]
+        queued = len(active_jobs)
+        owner_active = sum(job["owner_id"] == owner_id for job in active_jobs)
+        if owner_active >= _MAX_ACTIVE_JOBS_PER_OWNER:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail="This guest already has two plans in progress. Try again shortly.",
+            )
         if queued >= 10:
             raise HTTPException(
                 status_code=status.HTTP_429_TOO_MANY_REQUESTS,

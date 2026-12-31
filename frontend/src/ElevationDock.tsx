@@ -1,6 +1,11 @@
 import type { KeyboardEvent, PointerEvent } from "react";
-import type { SegmentationSummary, StarterCourseDetail } from "./domain";
+import type {
+  RacePlanResult,
+  SegmentationSummary,
+  StarterCourseDetail,
+} from "./domain";
 import {
+  categoryForGrade,
   elevationPath,
   nearestPointIndex,
   segmentVisual,
@@ -16,6 +21,7 @@ interface ElevationDockProps {
   selectedPointIndex: number;
   onSelectPoint: (index: number) => void;
   segmentation?: SegmentationSummary | null;
+  result?: RacePlanResult | null;
 }
 
 const HEIGHT = 132;
@@ -29,6 +35,7 @@ export function ElevationDock({
   selectedPointIndex,
   onSelectPoint,
   segmentation = null,
+  result = null,
 }: ElevationDockProps) {
   const path = elevationPath(
     course.points,
@@ -111,7 +118,7 @@ export function ElevationDock({
         </defs>
         <line className="profile-grid" x1={PLOT_LEFT} y1="40" x2={WIDTH - PLOT_RIGHT} y2="40" />
         <line className="profile-grid" x1={PLOT_LEFT} y1="84" x2={WIDTH - PLOT_RIGHT} y2="84" />
-        {segmentation?.segments.map((segment) => {
+        {!result && segmentation?.segments.map((segment) => {
           const visual = segmentVisual(segmentation, segment);
           const start = PLOT_LEFT + Math.max(
             0,
@@ -142,6 +149,24 @@ export function ElevationDock({
                 </text>
               )}
             </g>
+          );
+        })}
+        {result && result.recommended_points.map((point, index) => {
+          if (index === 0) return null;
+          const previous = result.recommended_points[index - 1];
+          const category = categoryForGrade(point.gradient_pct);
+          const start = PLOT_LEFT + previous.distance_m / Math.max(course.distance_m, 1) * PLOT_WIDTH;
+          const end = PLOT_LEFT + point.distance_m / Math.max(course.distance_m, 1) * PLOT_WIDTH;
+          return (
+            <rect
+              key={`plan-shade-${point.distance_m}`}
+              className="profile-segment-shade"
+              x={start}
+              y="0"
+              width={Math.max(1, end - start)}
+              height={HEIGHT}
+              fill={category.color}
+            />
           );
         })}
         <path className="profile-area" d={areaPath} />

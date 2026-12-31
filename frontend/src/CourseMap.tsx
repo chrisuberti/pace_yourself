@@ -1,8 +1,13 @@
 import { useEffect, useMemo } from "react";
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 import type { LeafletMouseEvent, LatLngBoundsExpression, LatLngExpression } from "leaflet";
-import type { SegmentationSummary, StarterCourseDetail } from "./domain";
+import type {
+  RacePlanResult,
+  SegmentationSummary,
+  StarterCourseDetail,
+} from "./domain";
 import {
+  categoryForGrade,
   segmentAtPoint,
   segmentVisual,
   nearestGeographicPoint,
@@ -13,9 +18,17 @@ interface CourseMapProps {
   selectedPointIndex: number;
   onSelectPoint: (index: number) => void;
   segmentation?: SegmentationSummary | null;
+  result?: RacePlanResult | null;
+  hasRightPanel?: boolean;
 }
 
-function FitCourse({ positions }: { positions: LatLngExpression[] }) {
+function FitCourse({
+  positions,
+  hasRightPanel,
+}: {
+  positions: LatLngExpression[];
+  hasRightPanel: boolean;
+}) {
   const map = useMap();
   useEffect(() => {
     const bounds = positions as LatLngBoundsExpression;
@@ -23,8 +36,16 @@ function FitCourse({ positions }: { positions: LatLngExpression[] }) {
       const compact = map.getSize().x < 720;
       map.fitBounds(bounds, {
         animate: false,
-        paddingTopLeft: compact ? [28, 228] : [420, 40],
-        paddingBottomRight: compact ? [28, 28] : [40, 40],
+        paddingTopLeft: compact
+          ? [28, 228]
+          : hasRightPanel
+            ? [40, 40]
+            : [420, 40],
+        paddingBottomRight: compact
+          ? [28, 28]
+          : hasRightPanel
+            ? [430, 40]
+            : [40, 40],
       });
     };
     fit();
@@ -32,7 +53,7 @@ function FitCourse({ positions }: { positions: LatLngExpression[] }) {
     return () => {
       map.off("resize", fit);
     };
-  }, [map, positions]);
+  }, [map, positions, hasRightPanel]);
   return null;
 }
 
@@ -41,6 +62,8 @@ export function CourseMap({
   selectedPointIndex,
   onSelectPoint,
   segmentation = null,
+  result = null,
+  hasRightPanel = false,
 }: CourseMapProps) {
   const positions = useMemo(
     () => course.points.map((point) => (
@@ -52,6 +75,33 @@ export function CourseMap({
   const last = course.points[course.points.length - 1];
   const selected = course.points[selectedPointIndex] ?? first;
   const routeGroups = useMemo(() => {
+    if (result) {
+      const groups: { positions: [number, number][]; color: string; number: number }[] = [];
+      let resultIndex = 0;
+      for (let index = 0; index < course.points.length - 1; index += 1) {
+        const distance = course.points[index].distance_m;
+        while (
+          resultIndex + 1 < result.recommended_points.length
+          && result.recommended_points[resultIndex + 1].distance_m < distance
+        ) {
+          resultIndex += 1;
+        }
+        const category = categoryForGrade(
+          result.recommended_points[resultIndex].gradient_pct,
+        );
+        const previous = groups.at(-1);
+        if (!previous || previous.color !== category.color) {
+          groups.push({
+            positions: [positions[index], positions[index + 1]],
+            color: category.color,
+            number: groups.length + 1,
+          });
+        } else {
+          previous.positions.push(positions[index + 1]);
+        }
+      }
+      return groups;
+    }
     if (!segmentation) {
       return [{ positions, color: "#d9481f", number: 0 }];
     }
@@ -77,14 +127,27 @@ export function CourseMap({
       }
     }
     return groups;
-  }, [course.points, positions, segmentation]);
-  const selectedSegmentId = segmentation?.point_segment_ids[selectedPointIndex];
-  const selectedSegment = selectedSegmentId === undefined
-    ? undefined
-    : segmentAtPoint(segmentation!, selectedSegmentId);
-  const selectedVisual = selectedSegment && segmentation
-    ? segmentVisual(segmentation, selectedSegment)
-    : null;
+  }, [course.points, positions, result, segmentation]);
+  let selectedVisualColor: string | null = null;
+  if (result) {
+    const selectedDistance = selected.distance_m;
+    const selectedResultPoint = result.recommended_points.reduce(
+      (closest, point) => (
+        Math.abs(point.distance_m - selectedDistance)
+        < Math.abs(closest.distance_m - selectedDistance)
+          ? point
+          : closest
+      ),
+      result.recommended_points[0],
+    );
+    selectedVisualColor = categoryForGrade(selectedResultPoint.gradient_pct).color;
+  } else if (segmentation) {
+    const selectedSegmentId = segmentation.point_segment_ids[selectedPointIndex];
+    const selectedSegment = segmentAtPoint(segmentation, selectedSegmentId);
+    selectedVisualColor = selectedSegment
+      ? segmentVisual(segmentation, selectedSegment).color
+      : null;
+  }
 
   const chooseMapPoint = (event: LeafletMouseEvent) => {
     onSelectPoint(nearestGeographicPoint(
@@ -106,7 +169,7 @@ export function CourseMap({
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
         url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
       />
-      <FitCourse positions={positions} />
+      <FitCourse positions={positions} hasRightPanel={hasRightPanel} />
       <Polyline
         positions={positions}
         pathOptions={{ color: "#172a24", opacity: 0.72, weight: 9 }}
@@ -143,7 +206,7 @@ export function CourseMap({
       <CircleMarker
         center={[selected.lat, selected.lon]}
         radius={10}
-        pathOptions={{ color: "#ffffff", fillColor: selectedVisual?.color ?? "#d9481f", fillOpacity: 1, weight: 4 }}
+        pathOptions={{ color: "#ffffff", fillColor: selectedVisualColor ?? "#d9481f", fillOpacity: 1, weight: 4 }}
       >
         <Tooltip direction="top" className="course-map-label" permanent>
           {(selected.distance_m / 1000).toFixed(1)} km · {Math.round(selected.elevation_m)} m

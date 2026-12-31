@@ -81,9 +81,11 @@ header; privacy and destructive account actions live in the page footer.
    ROUTE_PATH=data/sample_routes
    DATABASE_URL=postgresql://pace:pace@localhost:5432/pace_yourself
    TOKEN_ENCRYPTION_KEY=your_fernet_key
+   GUEST_SESSION_SECRET=your_random_server_secret
    STRAVA_CLIENT_ID=your_client_id
    STRAVA_CLIENT_SECRET=your_client_secret
    STRAVA_REDIRECT_URI=http://localhost:8501
+   GUEST_SESSION_SECRET=replace_with_a_random_server_secret
    ```
    Generate `TOKEN_ENCRYPTION_KEY` with
    `.venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.

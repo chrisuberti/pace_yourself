@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CourseAtlas } from "./CourseAtlas";
 import { CourseMap } from "./CourseMap";
 import { ElevationDock } from "./ElevationDock";
@@ -65,6 +65,7 @@ export default function App() {
   const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
+  const workflowGeneration = useRef(0);
 
   useEffect(() => {
     let active = true;
@@ -110,11 +111,13 @@ export default function App() {
   const selectCourse = useCallback((slug: string) => {
     const nextCourse = workspace?.courses.find((course) => course.slug === slug);
     if (!nextCourse) return;
+    workflowGeneration.current += 1;
     setSelectedSlug(slug);
     setSelectedPointIndex(nearestPointIndex(nextCourse.points, 0.35));
     setActiveStep(0);
     setSegmentationSummary(null);
     setJob(null);
+    setBusy(null);
     setResult(null);
     setWorkflowError(null);
   }, [workspace]);
@@ -127,10 +130,11 @@ export default function App() {
   useEffect(() => {
     if (!job || (job.status !== "queued" && job.status !== "running")) return;
     let active = true;
+    const generation = workflowGeneration.current;
     const timer = window.setInterval(async () => {
       try {
         const next = await getOptimizationJob(job.job_id);
-        if (!active) return;
+        if (!active || generation !== workflowGeneration.current) return;
         setJob(next);
         if (next.status === "succeeded" && next.result) {
           setResult(next.result);
@@ -142,8 +146,9 @@ export default function App() {
           window.clearInterval(timer);
         }
       } catch (pollError) {
-        if (!active) return;
+        if (!active || generation !== workflowGeneration.current) return;
         setBusy(null);
+        setJob(null);
         setWorkflowError(errorMessage(pollError));
         window.clearInterval(timer);
       }
@@ -169,10 +174,14 @@ export default function App() {
 
   const applySegmentation = async (input: SegmentationInput) => {
     if (!selectedCourse) return;
+    const generation = ++workflowGeneration.current;
+    setJob(null);
+    setResult(null);
     setBusy("segmentation");
     setWorkflowError(null);
     try {
       const next = await previewSegmentation(selectedCourse.slug, input);
+      if (generation !== workflowGeneration.current) return;
       setSegmentation({ ...input });
       setSegmentationSummary(next);
       setJob(null);
@@ -185,30 +194,37 @@ export default function App() {
         : 0;
       setSelectedPointIndex(Math.max(0, pointIndex));
     } catch (previewError) {
+      if (generation !== workflowGeneration.current) return;
       setWorkflowError(errorMessage(previewError));
     } finally {
-      setBusy(null);
+      if (generation === workflowGeneration.current) setBusy(null);
     }
   };
 
   const saveRider = async (input: ManualRiderInput) => {
+    const generation = ++workflowGeneration.current;
+    setJob(null);
+    setResult(null);
     setBusy("rider");
     setWorkflowError(null);
     try {
       const next = await previewManualRider(input);
+      if (generation !== workflowGeneration.current) return;
       setRider(next);
       setRiderReady(true);
       setJob(null);
       setResult(null);
     } catch (previewError) {
+      if (generation !== workflowGeneration.current) return;
       setWorkflowError(errorMessage(previewError));
     } finally {
-      setBusy(null);
+      if (generation === workflowGeneration.current) setBusy(null);
     }
   };
 
   const optimize = async () => {
     if (!selectedCourse || !segmentationSummary || !riderReady) return;
+    const generation = ++workflowGeneration.current;
     setBusy("optimization");
     setWorkflowError(null);
     try {
@@ -227,9 +243,20 @@ export default function App() {
         rider: riderInput,
         segmentation,
       });
+      if (generation !== workflowGeneration.current) return;
       setJob(next);
-      setResult(null);
+      if (next.status === "succeeded" && next.result) {
+        setResult(next.result);
+        setBusy(null);
+      } else if (next.status === "failed") {
+        setResult(null);
+        setBusy(null);
+        setWorkflowError(next.error ?? "The optimizer could not build this plan.");
+      } else {
+        setResult(null);
+      }
     } catch (optimizationError) {
+      if (generation !== workflowGeneration.current) return;
       setBusy(null);
       setWorkflowError(errorMessage(optimizationError));
     }
@@ -272,6 +299,8 @@ export default function App() {
           selectedPointIndex={selectedPointIndex}
           onSelectPoint={setSelectedPointIndex}
           segmentation={segmentationSummary}
+          result={result}
+          hasRightPanel={activeStep > 0}
         />
 
         <nav className="workflow-rail" aria-label="Race plan workflow">
@@ -323,7 +352,11 @@ export default function App() {
             <span className="status-dot" aria-hidden="true" />
             <div>
               <strong>Course ready</strong>
-              <small>Geometry and elevation loaded from the production starter data.</small>
+              <small>
+                {selectedCourse.elevation_source === "normalized"
+                  ? "Normalized demonstration elevation; not measured terrain data."
+                  : `Geometry and ${selectedCourse.elevation_source} elevation loaded.`}
+              </small>
             </div>
           </div>
           <button className="course-continue" type="button" onClick={() => navigate(1)}>

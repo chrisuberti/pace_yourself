@@ -14,6 +14,7 @@ import {
   formatDistance,
   formatElapsedTime,
   groupedCategoryTargets,
+  intervalWeightedPower,
 } from "./domain";
 
 function plotLine(
@@ -197,22 +198,11 @@ export function PlanResults({
 }: PlanResultsProps) {
   const categories = useMemo(() => groupedCategoryTargets(result), [result]);
   const segmentTarget = (startM: number, endM: number) => {
-    const matching = result.recommended_points
-      .filter((point) => point.distance_m >= startM && point.distance_m <= endM);
-    if (matching.length === 0) {
-      return Math.round(result.constant.average_power_w / 5) * 5;
-    }
-    const weightedPower = matching.reduce((sum, point, index) => {
-      const next = matching[index + 1];
-      const duration = next
-        ? Math.max(0, next.cumulative_time_s - point.cumulative_time_s)
-        : 0;
-      return sum + point.power_w * duration;
-    }, 0);
-    const duration = matching.length > 1
-      ? matching.at(-1)!.cumulative_time_s - matching[0].cumulative_time_s
-      : 0;
-    const average = duration > 0 ? weightedPower / duration : matching[0].power_w;
+    const average = intervalWeightedPower(
+      result.recommended_points,
+      startM,
+      endM,
+    ) ?? result.constant.average_power_w;
     return Math.round(average / 5) * 5;
   };
   return (
@@ -243,6 +233,7 @@ export function PlanResults({
         selectedPointIndex={selectedPointIndex}
         onSelectPoint={onSelectPoint}
         segmentation={segmentation}
+        result={result}
       />
       <div className="result-charts">
         <PowerChart result={result} />
@@ -257,7 +248,21 @@ export function PlanResults({
             <tbody>
               {result.segmentation.segments.map((segment, index) => {
                 const category = categoryForGrade(segment.gradient_pct);
-                const matching = result.moments[index % result.moments.length];
+                const matching = result.moments
+                  .filter((moment) => (
+                    Math.min(moment.end_m, segment.end_m)
+                    - Math.max(moment.start_m, segment.start_m)
+                  ) > 0)
+                  .sort((left, right) => (
+                    (
+                      Math.min(right.end_m, segment.end_m)
+                      - Math.max(right.start_m, segment.start_m)
+                    )
+                    - (
+                      Math.min(left.end_m, segment.end_m)
+                      - Math.max(left.start_m, segment.start_m)
+                    )
+                  ))[0];
                 return (
                   <tr key={`${segment.sequence}-${index}`}>
                     <td><span className="section-swatch" style={{ background: category.color }} />{segment.sequence}</td>

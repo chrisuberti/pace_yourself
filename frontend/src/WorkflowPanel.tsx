@@ -13,7 +13,7 @@ const BASE_CDA = {
   Road: { Hoods: 0.35, Drops: 0.33, Aero: 0.3 },
   TT: { Aero: 0.22 },
   Gravel: { Hoods: 0.38, Drops: 0.36 },
-  MTB: { Flat: 0.5 },
+  MTB: { Flat: 0.4 },
 } as const;
 
 interface WorkflowPanelProps {
@@ -234,7 +234,7 @@ export function WorkflowPanel({
               </select>
             </label>
             <label>Bike mass <span><input type="number" min="4" max="30" step="0.5" value={riderDraft.bike_mass_kg} onChange={(event) => setRiderDraft((current) => ({ ...current, bike_mass_kg: Number(event.target.value) }))} /> kg</span></label>
-            <label>Crr <span><input type="number" min="0.001" max="0.03" step="0.001" value={riderDraft.crr} onChange={(event) => setRiderDraft((current) => ({ ...current, crr: Number(event.target.value) }))} /></span></label>
+            <label>Crr <span><input type="number" min="0.0005" max="0.03" step="0.0005" value={riderDraft.crr} onChange={(event) => setRiderDraft((current) => ({ ...current, crr: Number(event.target.value) }))} /></span></label>
           </div>
           <div className="rider-derived">
             <span><small>System mass</small>{estimatedSystemMass.toFixed(1)} kg</span>

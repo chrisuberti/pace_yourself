@@ -1,3 +1,4 @@
+import { memo, useMemo } from "react";
 import type { StarterCourseDetail } from "./domain";
 import { compactCourseName, routePath } from "./domain";
 
@@ -9,13 +10,20 @@ interface CourseAtlasProps {
   className?: string;
 }
 
-export function CourseAtlas({
+export const CourseAtlas = memo(function CourseAtlas({
   courses,
   selectedSlug,
   onSelect,
   label,
   className = "",
 }: CourseAtlasProps) {
+  const paths = useMemo(
+    () => new Map(courses.map((course) => [
+      course.slug,
+      routePath(course.points, 132, 72),
+    ])),
+    [courses],
+  );
   return (
     <div
       className={`course-atlas ${className}`.trim()}
@@ -31,8 +39,8 @@ export function CourseAtlas({
           onClick={() => onSelect(course.slug)}
         >
           <svg viewBox="0 0 132 72" preserveAspectRatio="none" aria-hidden="true">
-            <path className="postcard-shadow" d={routePath(course.points, 132, 72)} />
-            <path className="postcard-route" d={routePath(course.points, 132, 72)} />
+            <path className="postcard-shadow" d={paths.get(course.slug)} />
+            <path className="postcard-route" d={paths.get(course.slug)} />
           </svg>
           <span>
             <strong>{compactCourseName(course.name)}</strong>
@@ -42,4 +50,4 @@ export function CourseAtlas({
       ))}
     </div>
   );
-}
+});

@@ -175,7 +175,7 @@ a:focus-visible,
   background: transparent;
   font-size: 12.5px;
   font-weight: 700;
-  cursor: not-allowed;
+  cursor: pointer;
 }
 
 .workflow-rail button span {
@@ -190,9 +190,14 @@ a:focus-visible,
 }
 
 .workflow-rail button.active {
-  color: #fff;
+  color: var(--paper);
   background: var(--ink);
   cursor: default;
+}
+
+.workflow-rail button:disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
 }
 
 .workflow-rail button.active span {
@@ -1238,6 +1243,10 @@ a:focus-visible,
   }
 
   .course-card {
+    top: 112px;
+  }
+
+  .workflow-panel {
     top: 112px;
   }
 

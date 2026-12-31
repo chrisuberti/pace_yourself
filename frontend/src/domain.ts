@@ -409,6 +409,39 @@ export interface CategoryTarget {
   occurrences: number;
 }
 
+export function intervalWeightedPower(
+  points: ResultPoint[],
+  startM: number,
+  endM: number,
+): number | null {
+  let weightedPower = 0;
+  let coveredDuration = 0;
+  let firstPower: number | null = null;
+  for (let index = 1; index < points.length; index += 1) {
+    const point = points[index];
+    const previous = points[index - 1];
+    const intervalStart = previous.distance_m;
+    const intervalEnd = point.distance_m;
+    const intervalDistance = intervalEnd - intervalStart;
+    if (intervalDistance <= 0) continue;
+    const overlapStart = Math.max(intervalStart, startM);
+    const overlapEnd = Math.min(intervalEnd, endM);
+    if (overlapEnd <= overlapStart) continue;
+    const intervalDuration = Math.max(
+      0,
+      point.cumulative_time_s - previous.cumulative_time_s,
+    );
+    const overlapDuration = intervalDuration
+      * (overlapEnd - overlapStart)
+      / intervalDistance;
+    if (firstPower === null) firstPower = point.power_w;
+    weightedPower += point.power_w * overlapDuration;
+    coveredDuration += overlapDuration;
+  }
+  if (coveredDuration > 0) return weightedPower / coveredDuration;
+  return firstPower;
+}
+
 export function groupedCategoryTargets(result: RacePlanResult): CategoryTarget[] {
   const grouped = new Map<string, {
     label: string;
@@ -417,14 +450,15 @@ export function groupedCategoryTargets(result: RacePlanResult): CategoryTarget[]
     duration_s: number;
     distance_m: number;
     occurrences: number;
+    fallbackPower: number;
+    fallbackCount: number;
   }>();
   const points = result.recommended_points;
   for (let index = 0; index < points.length; index += 1) {
     const point = points[index];
     const previousDistance = index === 0 ? 0 : points[index - 1].distance_m;
-    const duration = index + 1 < points.length
-      ? Math.max(0, points[index + 1].cumulative_time_s - point.cumulative_time_s)
-      : 0;
+    const previousTime = index === 0 ? 0 : points[index - 1].cumulative_time_s;
+    const duration = Math.max(0, point.cumulative_time_s - previousTime);
     const category = categoryForGrade(point.gradient_pct);
     const entry = grouped.get(category.id) ?? {
       ...category,
@@ -432,10 +466,14 @@ export function groupedCategoryTargets(result: RacePlanResult): CategoryTarget[]
       duration_s: 0,
       distance_m: 0,
       occurrences: 0,
+      fallbackPower: 0,
+      fallbackCount: 0,
     };
     entry.weightedPower += point.power_w * duration;
     entry.duration_s += duration;
     entry.distance_m += Math.max(0, point.distance_m - previousDistance);
+    entry.fallbackPower += point.power_w;
+    entry.fallbackCount += 1;
     if (index === 0 || categoryForGrade(points[index - 1].gradient_pct).id !== category.id) {
       entry.occurrences += 1;
     }
@@ -447,7 +485,11 @@ export function groupedCategoryTargets(result: RacePlanResult): CategoryTarget[]
       label: entry.label,
       color: entry.color,
       power_w: Math.round(
-        (entry.weightedPower / Math.max(entry.duration_s, 1)) / 5,
+        (
+          entry.duration_s > 0
+            ? entry.weightedPower / entry.duration_s
+            : entry.fallbackPower / Math.max(entry.fallbackCount, 1)
+        ) / 5,
       ) * 5,
       duration_s: entry.duration_s,
       distance_m: entry.distance_m,

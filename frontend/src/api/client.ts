@@ -39,6 +39,14 @@ async function request(path: string, init: RequestInit = {}): Promise<unknown> {
     let message = `Request failed with status ${response.status}.`;
     if (isRecord(payload) && typeof payload.detail === "string") {
       message = payload.detail;
+    } else if (isRecord(payload) && Array.isArray(payload.detail)) {
+      const messages = payload.detail
+        .filter(isRecord)
+        .map((detail) => typeof detail.msg === "string" ? detail.msg : null)
+        .filter((detail): detail is string => detail !== null);
+      if (messages.length > 0) {
+        message = [...new Set(messages)].join(" ");
+      }
     }
     throw new ApiError(message, response.status);
   }

@@ -3,6 +3,7 @@ import type { CoursePoint, RacePlanResult } from "./domain";
 import {
   elevationPath,
   groupedCategoryTargets,
+  intervalWeightedPower,
   nearestPointIndex,
   routePath,
   segmentAtPoint,
@@ -44,7 +45,7 @@ describe("course geometry helpers", () => {
       id: "climb",
       label: "Climb",
       color: "#ff7f0e",
-      power_w: 330,
+      power_w: 340,
       duration_s: 40,
       distance_m: 200,
       occurrences: 1,
@@ -72,5 +73,15 @@ describe("course geometry helpers", () => {
     expect(flatFirst).toMatchObject({ number: 3, color: "#95a5a6", label: "Flat" });
     expect(climb).toMatchObject({ number: 4, color: "#ff7f0e", label: "Climb" });
     expect(segmentAtPoint(summary, 3)).toBe(summary.segments[1]);
+  });
+
+  it("weights the interval ending at each result point and clips section overlap", () => {
+    const points = [
+      { distance_m: 0, elevation_m: 0, gradient_pct: 0, power_w: 200, speed_kmh: 20, w_remaining_j: 20000, cumulative_time_s: 0 },
+      { distance_m: 100, elevation_m: 0, gradient_pct: 0, power_w: 300, speed_kmh: 20, w_remaining_j: 19000, cumulative_time_s: 10 },
+      { distance_m: 200, elevation_m: 0, gradient_pct: 0, power_w: 400, speed_kmh: 20, w_remaining_j: 18000, cumulative_time_s: 30 },
+    ];
+    expect(intervalWeightedPower(points, 0, 200)).toBeCloseTo(366.667, 3);
+    expect(intervalWeightedPower(points, 50, 150)).toBeCloseTo(366.667, 3);
   });
 });

@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import os
-import threading
+import hashlib
+import hmac
+import secrets
 from uuid import UUID, uuid4
 
 from fastapi import Cookie, FastAPI, HTTPException, Response, status
@@ -34,9 +36,13 @@ app = FastAPI(
     openapi_url="/api/openapi.json",
 )
 
-_GUEST_LOCK = threading.RLock()
-_ISSUED_GUESTS: set[str] = set()
-_MAX_GUESTS = 10_000
+_GUEST_SECRET = (
+    os.getenv("GUEST_SESSION_SECRET")
+    or os.getenv("TOKEN_ENCRYPTION_KEY")
+    or secrets.token_bytes(32)
+)
+if isinstance(_GUEST_SECRET, str):
+    _GUEST_SECRET = _GUEST_SECRET.encode("utf-8")
 
 
 @app.get("/api/health", tags=["system"])
@@ -49,20 +55,11 @@ def session(
     response: Response,
     guest_id: str | None = Cookie(default=None, alias="pace_guest_id"),
 ) -> SessionResponse:
-    try:
-        value = str(UUID(guest_id)) if guest_id else str(uuid4())
-    except ValueError:
-        value = str(uuid4())
-    with _GUEST_LOCK:
-        _ISSUED_GUESTS.add(value)
-        if len(_ISSUED_GUESTS) > _MAX_GUESTS:
-            for issued in _ISSUED_GUESTS:
-                if issued != value:
-                    _ISSUED_GUESTS.remove(issued)
-                    break
+    value = _verified_guest_id(guest_id) or str(uuid4())
+    signed_cookie = _sign_guest_id(value)
     response.set_cookie(
         key="pace_guest_id",
-        value=value,
+        value=signed_cookie,
         httponly=True,
         samesite="lax",
         secure=os.getenv("APP_ENV") == "production",
@@ -122,11 +119,18 @@ def preview_segmentation(
     segmentation: SegmentationInput,
 ) -> SegmentationSummary:
     try:
-        return segmentation_preview(slug, segmentation)
+        starter_course_detail(slug)
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
             detail="Starter course not found.",
+        ) from error
+    try:
+        return segmentation_preview(slug, segmentation)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
         ) from error
 
 
@@ -138,21 +142,9 @@ def preview_segmentation(
 )
 def create_optimization_job(
     request: OptimizationJobInput,
-    owner_id: str = Cookie(default=None, alias="pace_guest_id"),
+    guest_cookie: str = Cookie(default=None, alias="pace_guest_id"),
 ) -> OptimizationJob:
-    if not owner_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Start a frontend session before submitting a plan.",
-        )
-    try:
-        owner = str(UUID(owner_id))
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="The frontend session cookie is invalid.",
-        ) from error
-    _require_issued_guest(owner)
+    owner = _require_guest_owner(guest_cookie, "submitting a plan")
     return submit_job(owner, request)
 
 
@@ -163,29 +155,44 @@ def create_optimization_job(
 )
 def read_optimization_job(
     job_id: str,
-    owner_id: str = Cookie(default=None, alias="pace_guest_id"),
+    guest_cookie: str = Cookie(default=None, alias="pace_guest_id"),
 ) -> OptimizationJob:
-    if not owner_id:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Start a frontend session before reading a plan.",
-        )
-    try:
-        owner = str(UUID(owner_id))
-    except ValueError as error:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="The frontend session cookie is invalid.",
-        ) from error
-    _require_issued_guest(owner)
+    owner = _require_guest_owner(guest_cookie, "reading a plan")
     return get_job(owner, job_id)
 
 
-def _require_issued_guest(guest_id: str) -> None:
-    with _GUEST_LOCK:
-        issued = guest_id in _ISSUED_GUESTS
-    if not issued:
+def _sign_guest_id(guest_id: str) -> str:
+    signature = hmac.new(
+        _GUEST_SECRET,
+        guest_id.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    return f"{guest_id}.{signature}"
+
+
+def _verified_guest_id(cookie: str | None) -> str | None:
+    if not cookie:
+        return None
+    try:
+        guest_id, signature = cookie.rsplit(".", 1)
+        normalized = str(UUID(guest_id))
+    except ValueError:
+        return None
+    expected = hmac.new(
+        _GUEST_SECRET,
+        normalized.encode("ascii"),
+        hashlib.sha256,
+    ).hexdigest()
+    return normalized if hmac.compare_digest(signature, expected) else None
+
+
+def _require_guest_owner(cookie: str | None, action: str) -> str:
+    owner = _verified_guest_id(cookie)
+    if owner is None:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Start a new frontend session before accessing a plan.",
+            detail=(
+                f"Start a new frontend session before {action}."
+            ),
         )
+    return owner

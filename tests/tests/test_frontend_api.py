@@ -34,6 +34,26 @@ def test_session_is_guest_and_does_not_advertise_unimplemented_features():
     assert cookie
     assert "HttpOnly" in response.headers["set-cookie"]
     assert "SameSite=lax" in response.headers["set-cookie"]
+    assert "." in cookie
+
+
+def test_guest_cookie_must_be_server_signed():
+    forged = TestClient(app)
+    forged.cookies.set(
+        "pace_guest_id",
+        "00000000-0000-0000-0000-000000000001",
+    )
+    response = forged.post("/api/plans/jobs", json=_job_request())
+    assert response.status_code == 401
+
+    session = forged.get("/api/session")
+    minted = session.cookies.get("pace_guest_id")
+    assert minted
+    assert forged.post("/api/plans/jobs", json=_job_request()).status_code == 202
+
+    forged.cookies.clear()
+    forged.cookies.set("pace_guest_id", minted + "tampered")
+    assert forged.post("/api/plans/jobs", json=_job_request()).status_code == 401
 
 
 def test_real_starter_course_catalog_and_geometry_have_explicit_units():
@@ -145,6 +165,30 @@ def test_invalid_bike_position_and_extra_fields_are_rejected():
     assert extra.status_code == 422
 
 
+@pytest.mark.parametrize(
+    "updates",
+    [
+        {"height_m": 1.4, "weight_kg": 35, "bike_mass_kg": 4},
+        {"height_m": 2.2, "weight_kg": 160, "bike_mass_kg": 30},
+        {"critical_power_w": 50, "w_prime_j": 1000, "crr": 0.0005},
+        {"critical_power_w": 800, "w_prime_j": 100000, "crr": 0.03},
+    ],
+)
+def test_manual_rider_bounds_are_inclusive(updates):
+    payload = {
+        "height_m": 1.78,
+        "weight_kg": 80,
+        "bike_type": "Road",
+        "bike_mass_kg": 8.5,
+        "position": "Hoods",
+        "crr": 0.004,
+        "critical_power_w": 250,
+        "w_prime_j": 20000,
+        **updates,
+    }
+    assert client.post("/api/riders/manual/preview", json=payload).status_code == 200
+
+
 def _job_request():
     return {
         "course_slug": "box-hill-527881",
@@ -192,6 +236,88 @@ def test_segmentation_preview_is_explicit_and_returns_contiguous_occurrences():
         segment["distance_m"] > 0 and segment["gradient_pct"]
         for segment in payload["segments"]
     )
+    assert all(
+        right["start_m"] == pytest.approx(left["end_m"])
+        for left, right in zip(payload["segments"], payload["segments"][1:])
+    )
+    assert all(
+        segment["end_m"] - segment["start_m"]
+        == pytest.approx(segment["distance_m"])
+        for segment in payload["segments"]
+    )
+
+
+def test_equal_segmentation_exposes_point_ids():
+    preview = client.post(
+        "/api/courses/starter/central-park-full-loop/segmentation/preview",
+        json={"method": "equal", "n_segments": 6},
+    )
+    assert preview.status_code == 200
+    payload = preview.json()
+    assert [segment["segment_id"] for segment in payload["segments"]] == list(range(1, 7))
+    assert sorted(set(payload["point_segment_ids"])) == list(range(1, 7))
+
+
+def test_segmentation_error_returns_real_validation_message(monkeypatch):
+    from app.api import main as api_main
+
+    def fail_preview(_slug, _segmentation):
+        raise ValueError("Course does not contain enough terrain variation to cluster.")
+
+    monkeypatch.setattr(api_main, "segmentation_preview", fail_preview)
+    response = client.post(
+        "/api/courses/starter/central-park-full-loop/segmentation/preview",
+        json={"method": "clustering"},
+    )
+    assert response.status_code == 422
+    assert response.json()["detail"] == (
+        "Course does not contain enough terrain variation to cluster."
+    )
+
+
+def test_irrelevant_segmentation_cross_field_values_are_ignored():
+    equal = client.post(
+        "/api/courses/starter/central-park-full-loop/segmentation/preview",
+        json={
+            "method": "equal",
+            "n_segments": 4,
+            "flat_threshold": 10,
+            "steep_threshold": 2,
+            "gradient_weight": 1,
+            "bearing_weight": 0,
+        },
+    )
+    assert equal.status_code == 200
+
+
+def test_per_owner_queue_limit(monkeypatch):
+    jobs.reset_jobs_for_tests()
+    monkeypatch.setattr(jobs._EXECUTOR, "submit", lambda *_args, **_kwargs: None)
+    owner = "queue-owner"
+    first = jobs.submit_job(
+        owner,
+        OptimizationJobInput.model_validate({
+            **_job_request(),
+            "rider": {**_job_request()["rider"], "critical_power_w": 251},
+        }),
+    )
+    second = jobs.submit_job(
+        owner,
+        OptimizationJobInput.model_validate({
+            **_job_request(),
+            "rider": {**_job_request()["rider"], "critical_power_w": 252},
+        }),
+    )
+    assert first.status == second.status == "queued"
+    with pytest.raises(Exception) as error:
+        jobs.submit_job(
+            owner,
+            OptimizationJobInput.model_validate({
+                **_job_request(),
+                "rider": {**_job_request()["rider"], "critical_power_w": 253},
+            }),
+        )
+    assert error.value.status_code == 429
 
 
 def test_job_requires_guest_session_and_reuses_matching_submission(monkeypatch):

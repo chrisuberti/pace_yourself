@@ -6,6 +6,10 @@ import {
   segmentVisual,
 } from "./domain";
 import { formatElevation, formatKilometres } from "./domain";
+import {
+  RESULT_CHART_PADDING,
+  RESULT_CHART_WIDTH,
+} from "./chart-layout";
 
 interface ElevationDockProps {
   course: StarterCourseDetail;
@@ -14,8 +18,11 @@ interface ElevationDockProps {
   segmentation?: SegmentationSummary | null;
 }
 
-const WIDTH = 1200;
 const HEIGHT = 132;
+const WIDTH = RESULT_CHART_WIDTH;
+const PLOT_LEFT = RESULT_CHART_PADDING.left;
+const PLOT_RIGHT = RESULT_CHART_PADDING.right;
+const PLOT_WIDTH = WIDTH - PLOT_LEFT - PLOT_RIGHT;
 
 export function ElevationDock({
   course,
@@ -23,7 +30,15 @@ export function ElevationDock({
   onSelectPoint,
   segmentation = null,
 }: ElevationDockProps) {
-  const path = elevationPath(course.points, WIDTH, HEIGHT, 9, 16);
+  const path = elevationPath(
+    course.points,
+    WIDTH,
+    HEIGHT,
+    9,
+    16,
+    PLOT_LEFT,
+    PLOT_RIGHT,
+  );
   const selected = course.points[selectedPointIndex] ?? course.points[0];
   const distanceRange = (
     course.points[course.points.length - 1].distance_m
@@ -31,18 +46,19 @@ export function ElevationDock({
   ) || 1;
   const selectedX = (
     (selected.distance_m - course.points[0].distance_m) / distanceRange
-  ) * WIDTH;
+  ) * PLOT_WIDTH + PLOT_LEFT;
   const elevationRange = (
     course.elevation_max_m - course.elevation_min_m
   ) || 1;
   const selectedY = 9
     + (1 - (selected.elevation_m - course.elevation_min_m) / elevationRange)
       * (HEIGHT - 25);
-  const areaPath = `${path} L${WIDTH},${HEIGHT - 16} L0,${HEIGHT - 16} Z`;
+  const areaPath = `${path} L${WIDTH - PLOT_RIGHT},${HEIGHT - 16} L${PLOT_LEFT},${HEIGHT - 16} Z`;
 
   const selectAtPointer = (event: PointerEvent<SVGSVGElement>) => {
     const bounds = event.currentTarget.getBoundingClientRect();
-    const progress = (event.clientX - bounds.left) / bounds.width;
+    const viewX = (event.clientX - bounds.left) / bounds.width * WIDTH;
+    const progress = (viewX - PLOT_LEFT) / PLOT_WIDTH;
     onSelectPoint(nearestPointIndex(course.points, progress));
   };
 
@@ -93,12 +109,18 @@ export function ElevationDock({
             <stop offset="100%" stopColor="var(--verm)" stopOpacity="0.04" />
           </linearGradient>
         </defs>
-        <line className="profile-grid" x1="0" y1="40" x2={WIDTH} y2="40" />
-        <line className="profile-grid" x1="0" y1="84" x2={WIDTH} y2="84" />
+        <line className="profile-grid" x1={PLOT_LEFT} y1="40" x2={WIDTH - PLOT_RIGHT} y2="40" />
+        <line className="profile-grid" x1={PLOT_LEFT} y1="84" x2={WIDTH - PLOT_RIGHT} y2="84" />
         {segmentation?.segments.map((segment) => {
           const visual = segmentVisual(segmentation, segment);
-          const start = Math.max(0, segment.start_m / Math.max(course.distance_m, 1) * WIDTH);
-          const end = Math.min(WIDTH, segment.end_m / Math.max(course.distance_m, 1) * WIDTH);
+          const start = PLOT_LEFT + Math.max(
+            0,
+            segment.start_m / Math.max(course.distance_m, 1) * PLOT_WIDTH,
+          );
+          const end = PLOT_LEFT + Math.min(
+            PLOT_WIDTH,
+            segment.end_m / Math.max(course.distance_m, 1) * PLOT_WIDTH,
+          );
           return (
             <g key={`shade-${segment.sequence}-${segment.start_m}`}>
               <rect
@@ -127,12 +149,10 @@ export function ElevationDock({
         <path className="profile-line" d={path} />
         <line className="profile-cursor" x1={selectedX} y1="0" x2={selectedX} y2={HEIGHT} />
         <circle className="profile-point" cx={selectedX} cy={selectedY} r="6" />
+        <text className="chart-axis" x={PLOT_LEFT} y={HEIGHT - 3}>0 km</text>
+        <text className="chart-axis" x={PLOT_LEFT + PLOT_WIDTH / 2} y={HEIGHT - 3} textAnchor="middle">{(course.distance_m / 2000).toFixed(1)} km</text>
+        <text className="chart-axis" x={PLOT_LEFT + PLOT_WIDTH} y={HEIGHT - 3} textAnchor="end">{(course.distance_m / 1000).toFixed(1)} km</text>
       </svg>
-      <div className="elevation-scale" aria-hidden="true">
-        <span>0 km</span>
-        <span>{(course.distance_m / 2000).toFixed(1)} km</span>
-        <span>{(course.distance_m / 1000).toFixed(1)} km</span>
-      </div>
     </section>
   );
 }

@@ -365,14 +365,24 @@ export default function App() {
         )}
       </section>
 
-      <ElevationDock
-        course={selectedCourse}
-        selectedPointIndex={selectedPointIndex}
-        onSelectPoint={setSelectedPointIndex}
-        segmentation={segmentationSummary}
-      />
+      {!result && (
+        <ElevationDock
+          course={selectedCourse}
+          selectedPointIndex={selectedPointIndex}
+          onSelectPoint={setSelectedPointIndex}
+          segmentation={segmentationSummary}
+        />
+      )}
 
-      {result && <PlanResults result={result} />}
+      {result && (
+        <PlanResults
+          result={result}
+          course={selectedCourse}
+          selectedPointIndex={selectedPointIndex}
+          onSelectPoint={setSelectedPointIndex}
+          segmentation={segmentationSummary}
+        />
+      )}
 
       {activeStep === 0 && <section className="mobile-atlas" aria-labelledby="mobile-atlas-title">
         <div className="mobile-atlas-heading">

@@ -27,8 +27,8 @@ The React course workspace runs independently:
    and elevation probe synchronized, previews all segmentation methods,
    validates a manual guest rider, and polls real optimization jobs.
 5. Race results are distilled into duration-weighted category targets, then
-   shown with power, cumulative-time, and W' charts plus CSV export.
-   Authenticated course privacy and account controls remain follow-up work.
+   shown with power, cumulative-time, and W' charts plus CSV export. Private
+   course access and account actions stay behind the authenticated boundary.
 
 ## Active Module Boundaries
 ### UI

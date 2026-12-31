@@ -282,6 +282,8 @@ export function elevationPath(
   height: number,
   top = 8,
   bottom = 10,
+  left = 0,
+  right = 0,
 ): string {
   if (points.length === 0) return "";
   const minElevation = Math.min(...points.map((point) => point.elevation_m));
@@ -292,7 +294,9 @@ export function elevationPath(
   const drawableHeight = height - top - bottom;
 
   return points.map((point, index) => {
-    const x = ((point.distance_m - distanceStart) / distanceRange) * width;
+    const x = left
+      + ((point.distance_m - distanceStart) / distanceRange)
+        * (width - left - right);
     const y = top
       + (1 - (point.elevation_m - minElevation) / range) * drawableHeight;
     return `${index === 0 ? "M" : "L"}${x.toFixed(2)},${y.toFixed(2)}`;

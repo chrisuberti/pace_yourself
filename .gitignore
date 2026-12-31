@@ -26,7 +26,6 @@ scripts/
 docs/*
 !docs/ARCHITECTURE.md
 !docs/STATUS_MVP.md
-!docs/COURSE-WORKSPACE-SPEC.md
 notes/
 *.ps1
 .vscode/

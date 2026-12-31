@@ -1,13 +1,20 @@
 import { useMemo } from "react";
-import type { RacePlanResult } from "./domain";
+import { ElevationDock } from "./ElevationDock";
+import {
+  RESULT_CHART_PADDING,
+  RESULT_CHART_WIDTH,
+} from "./chart-layout";
+import type {
+  RacePlanResult,
+  SegmentationSummary,
+  StarterCourseDetail,
+} from "./domain";
 import {
   categoryForGrade,
   formatDistance,
   formatElapsedTime,
   groupedCategoryTargets,
 } from "./domain";
-
-const WIDTH = 1100;
 
 function plotLine(
   points: number[],
@@ -21,9 +28,9 @@ function plotLine(
 
 function PowerChart({ result }: { result: RacePlanResult }) {
   const height = 235;
-  const padding = { top: 26, right: 28, bottom: 32, left: 55 };
+  const padding = RESULT_CHART_PADDING;
   const points = result.recommended_points;
-  const distance = Math.max(points.at(-1)?.distance_m ?? 1, 1);
+  const distance = Math.max(result.course.distance_m, 1);
   const maxPower = Math.max(
     result.rider.critical_power_w,
     result.constant.power_w ?? 0,
@@ -32,7 +39,7 @@ function PowerChart({ result }: { result: RacePlanResult }) {
   const x = (index: number) => (
     padding.left
     + points[index].distance_m / distance
-      * (WIDTH - padding.left - padding.right)
+      * (RESULT_CHART_WIDTH - padding.left - padding.right)
   );
   const y = (power: number) => (
     padding.top
@@ -52,18 +59,18 @@ function PowerChart({ result }: { result: RacePlanResult }) {
         <div><span className="eyebrow">Power by distance</span><h3>Spend the watts where they matter.</h3></div>
         <strong>{result.recommended_strategy === "variable" ? "Variable plan" : "Steady plan"}</strong>
       </header>
-      <svg viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label="Plan power compared with critical power and optimal constant power">
+      <svg viewBox={`0 0 ${RESULT_CHART_WIDTH} ${height}`} role="img" aria-label="Plan power compared with critical power and optimal constant power">
         {[0, 0.5, 1].map((fraction) => (
-          <line key={fraction} className="chart-grid" x1={padding.left} x2={WIDTH - padding.right} y1={padding.top + fraction * (height - padding.top - padding.bottom)} y2={padding.top + fraction * (height - padding.top - padding.bottom)} />
+          <line key={fraction} className="chart-grid" x1={padding.left} x2={RESULT_CHART_WIDTH - padding.right} y1={padding.top + fraction * (height - padding.top - padding.bottom)} y2={padding.top + fraction * (height - padding.top - padding.bottom)} />
         ))}
         <path className="power-area" d={`${powerPath}L${x(points.length - 1)} ${height - padding.bottom}L${x(0)} ${height - padding.bottom}Z`} />
         <path className="power-plan-line" d={powerPath} />
-        <line className="cp-line" x1={padding.left} x2={WIDTH - padding.right} y1={y(result.rider.critical_power_w)} y2={y(result.rider.critical_power_w)} />
-        <line className="constant-line" x1={padding.left} x2={WIDTH - padding.right} y1={y(constantPower)} y2={y(constantPower)} />
-        <text className="chart-label cp-label" x={WIDTH - padding.right} y={y(result.rider.critical_power_w) - 6} textAnchor="end">CP {result.rider.critical_power_w.toFixed(0)} W</text>
-        <text className="chart-label constant-label" x={WIDTH - padding.right} y={y(constantPower) + 14} textAnchor="end">Constant {constantPower.toFixed(0)} W</text>
+        <line className="cp-line" x1={padding.left} x2={RESULT_CHART_WIDTH - padding.right} y1={y(result.rider.critical_power_w)} y2={y(result.rider.critical_power_w)} />
+        <line className="constant-line" x1={padding.left} x2={RESULT_CHART_WIDTH - padding.right} y1={y(constantPower)} y2={y(constantPower)} />
+        <text className="chart-label cp-label" x={RESULT_CHART_WIDTH - padding.right} y={y(result.rider.critical_power_w) - 6} textAnchor="end">CP {result.rider.critical_power_w.toFixed(0)} W</text>
+        <text className="chart-label constant-label" x={RESULT_CHART_WIDTH - padding.right} y={y(constantPower) + 14} textAnchor="end">Constant {constantPower.toFixed(0)} W</text>
         <text className="chart-axis" x={padding.left} y={height - 8}>0 km</text>
-        <text className="chart-axis" x={WIDTH - padding.right} y={height - 8} textAnchor="end">{(distance / 1000).toFixed(1)} km</text>
+        <text className="chart-axis" x={RESULT_CHART_WIDTH - padding.right} y={height - 8} textAnchor="end">{(distance / 1000).toFixed(1)} km</text>
       </svg>
       <div className="chart-legend">
         <span><i className="legend-plan" />Plan</span>
@@ -78,13 +85,13 @@ function TimeChart({ result }: { result: RacePlanResult }) {
   const points = result.time_comparison_points;
   if (points.length < 2) return null;
   const height = 220;
-  const padding = { top: 28, right: 28, bottom: 34, left: 58 };
-  const distance = Math.max(points.at(-1)?.distance_m ?? 1, 1);
+  const padding = RESULT_CHART_PADDING;
+  const distance = Math.max(result.course.distance_m, 1);
   const maxAbs = Math.max(5, ...points.map((point) => Math.abs(point.variable_ahead_s))) * 1.15;
   const x = (index: number) => (
     padding.left
     + points[index].distance_m / distance
-      * (WIDTH - padding.left - padding.right)
+      * (RESULT_CHART_WIDTH - padding.left - padding.right)
   );
   const y = (delta: number) => (
     padding.top
@@ -103,12 +110,12 @@ function TimeChart({ result }: { result: RacePlanResult }) {
             : `${Math.abs(finalDelta).toFixed(1)} s ${finalDelta > 0 ? "ahead" : "behind"}`}
         </strong>
       </header>
-      <svg viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label="Variable pacing elapsed-time advantage compared with constant power">
-        <line className="time-zero" x1={padding.left} x2={WIDTH - padding.right} y1={y(0)} y2={y(0)} />
+      <svg viewBox={`0 0 ${RESULT_CHART_WIDTH} ${height}`} role="img" aria-label="Variable pacing elapsed-time advantage compared with constant power">
+        <line className="time-zero" x1={padding.left} x2={RESULT_CHART_WIDTH - padding.right} y1={y(0)} y2={y(0)} />
         <path className="time-line" d={path} />
         <circle className="time-finish" cx={x(points.length - 1)} cy={y(finalDelta)} r="5" />
         <text className="chart-axis" x={padding.left} y={height - 9}>0 km</text>
-        <text className="chart-axis" x={WIDTH - padding.right} y={height - 9} textAnchor="end">{(distance / 1000).toFixed(1)} km</text>
+        <text className="chart-axis" x={RESULT_CHART_WIDTH - padding.right} y={height - 9} textAnchor="end">{(distance / 1000).toFixed(1)} km</text>
       </svg>
       <p className="chart-note">Above zero means the terrain-aware plan is ahead of the constant-power simulation.</p>
     </article>
@@ -118,12 +125,12 @@ function TimeChart({ result }: { result: RacePlanResult }) {
 function WPrimeChart({ result }: { result: RacePlanResult }) {
   const points = result.recommended_points;
   const height = 190;
-  const padding = { top: 24, right: 28, bottom: 31, left: 55 };
-  const distance = Math.max(points.at(-1)?.distance_m ?? 1, 1);
+  const padding = RESULT_CHART_PADDING;
+  const distance = Math.max(result.course.distance_m, 1);
   const maximum = result.rider.w_prime_j;
   const x = (index: number) => (
     padding.left + points[index].distance_m / distance
-      * (WIDTH - padding.left - padding.right)
+      * (RESULT_CHART_WIDTH - padding.left - padding.right)
   );
   const y = (joules: number) => (
     padding.top
@@ -138,12 +145,12 @@ function WPrimeChart({ result }: { result: RacePlanResult }) {
         <div><span className="eyebrow">W′ balance</span><h3>Keep something in reserve.</h3></div>
         <strong>{(minimum / 1000).toFixed(1)} kJ low point</strong>
       </header>
-      <svg viewBox={`0 0 ${WIDTH} ${height}`} role="img" aria-label="W prime balance over course distance">
-        <line className="chart-grid" x1={padding.left} x2={WIDTH - padding.right} y1={y(0)} y2={y(0)} />
+      <svg viewBox={`0 0 ${RESULT_CHART_WIDTH} ${height}`} role="img" aria-label="W prime balance over course distance">
+        <line className="chart-grid" x1={padding.left} x2={RESULT_CHART_WIDTH - padding.right} y1={y(0)} y2={y(0)} />
         <path className="wprime-area" d={`${path}L${x(points.length - 1)} ${height - padding.bottom}L${x(0)} ${height - padding.bottom}Z`} />
         <path className="wprime-line" d={path} />
         <text className="chart-axis" x={padding.left} y={height - 8}>0 km</text>
-        <text className="chart-axis" x={WIDTH - padding.right} y={height - 8} textAnchor="end">{(distance / 1000).toFixed(1)} km</text>
+        <text className="chart-axis" x={RESULT_CHART_WIDTH - padding.right} y={height - 8} textAnchor="end">{(distance / 1000).toFixed(1)} km</text>
       </svg>
     </article>
   );
@@ -173,7 +180,21 @@ function downloadCsv(result: RacePlanResult) {
   URL.revokeObjectURL(url);
 }
 
-export function PlanResults({ result }: { result: RacePlanResult }) {
+interface PlanResultsProps {
+  result: RacePlanResult;
+  course: StarterCourseDetail;
+  selectedPointIndex: number;
+  segmentation: SegmentationSummary | null;
+  onSelectPoint: (index: number) => void;
+}
+
+export function PlanResults({
+  result,
+  course,
+  selectedPointIndex,
+  segmentation,
+  onSelectPoint,
+}: PlanResultsProps) {
   const categories = useMemo(() => groupedCategoryTargets(result), [result]);
   const segmentTarget = (startM: number, endM: number) => {
     const matching = result.recommended_points
@@ -217,6 +238,12 @@ export function PlanResults({ result }: { result: RacePlanResult }) {
           </article>
         ))}
       </div>
+      <ElevationDock
+        course={course}
+        selectedPointIndex={selectedPointIndex}
+        onSelectPoint={onSelectPoint}
+        segmentation={segmentation}
+      />
       <div className="result-charts">
         <PowerChart result={result} />
         <TimeChart result={result} />

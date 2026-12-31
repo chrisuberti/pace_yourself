@@ -836,14 +836,6 @@ a:focus-visible,
   stroke-width: 3;
 }
 
-.elevation-scale {
-  display: flex;
-  justify-content: space-between;
-  margin-top: -5px;
-  color: var(--ink-soft);
-  font: 500 9.5px "IBM Plex Mono", monospace;
-}
-
 .plan-results {
   padding: 42px 18px 56px;
   border-top: 1px solid var(--line);
@@ -885,6 +877,18 @@ a:focus-visible,
 .result-charts {
   width: min(1180px, 100%);
   margin: 0 auto;
+}
+
+.plan-results > .elevation-dock {
+  width: min(1180px, 100%);
+  margin: 18px auto 0;
+  padding: 14px 14px 10px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.plan-results > .elevation-dock .elevation-chart {
+  height: 180px;
 }
 
 .category-grid {

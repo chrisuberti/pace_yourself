@@ -2,7 +2,7 @@
 
 Cycling performance optimization with Streamlit, Strava integration, and physics-based pacing simulation.
 
-## Current Runtime (Canonical)
+## Current Runtime (Canonical fallback)
 - Entry point: `main.py`
 - App shell: `pages_vibe/01_Race_Lab.py`
 - Active tabs:
@@ -12,6 +12,33 @@ Cycling performance optimization with Streamlit, Strava integration, and physics
   - `pages_vibe/tabs/tab_optimization.py`
 
 Legacy files under `archive/` are reference-only and are being deprecated in staged cleanup sprints.
+
+The production map-first rebuild is being delivered in parallel as a React/Vite
+frontend backed by `app/api/`. Streamlit remains the fallback until the frontend
+reaches feature parity.
+
+## Map-First Frontend
+The map-first frontend provides the live course map, guest starter-course
+atlas, synchronized elevation probe, all three segmentation methods, manual
+rider setup, real optimization, grouped category targets, result charts, and CSV
+export. It uses real starter-course geometry from the FastAPI service; no Strava
+data is required for the guest workflow.
+
+Run the API and frontend in separate terminals:
+```bash
+.venv/bin/python -m uvicorn app.api.main:app --reload
+cd frontend
+npm ci
+npm run dev
+```
+
+Vite proxies `/api` to `http://127.0.0.1:8000`. The frontend requires Node
+22.12 or newer. Validate it with:
+```bash
+cd frontend
+npm test
+npm run build
+```
 
 ## MVP Scope (3-4 Weeks)
 - Course load/import and segmentation
@@ -116,4 +143,5 @@ See `docs/STATUS_MVP.md` for status.
 
 ## Notes
 - Notebooks in `notebooks/` are retained for experimentation/validation.
-- Production behavior should live in `app/` and `pages_vibe/`.
+- Domain behavior lives in `app/` and is shared by the Streamlit fallback and
+  the FastAPI/React line.

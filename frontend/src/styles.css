@@ -769,6 +769,25 @@ a:focus-visible,
   font: 500 12px "IBM Plex Mono", monospace;
 }
 
+.dock-segment {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font: 700 12px "IBM Plex Mono", monospace;
+}
+
+.dock-segment-swatch {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  align-self: center;
+}
+
+.dock-segment-meta {
+  color: var(--ink-soft);
+  font-weight: 500;
+}
+
 .dock-heading p {
   margin: 0;
   color: var(--ink-soft);
@@ -1359,6 +1378,10 @@ a:focus-visible,
   }
 
   .dock-heading .eyebrow {
+    grid-column: 1 / -1;
+  }
+
+  .dock-heading .dock-segment {
     grid-column: 1 / -1;
   }
 

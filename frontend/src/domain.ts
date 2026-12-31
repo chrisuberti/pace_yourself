@@ -399,6 +399,15 @@ export function segmentAtPoint(
   return summary.segments.find((segment) => segment.segment_id === pointSegmentId);
 }
 
+export function segmentForPointIndex(
+  summary: SegmentationSummary,
+  pointIndex: number,
+): SegmentSummary | undefined {
+  const pointSegmentId = summary.point_segment_ids[pointIndex];
+  if (pointSegmentId === undefined) return undefined;
+  return segmentAtPoint(summary, pointSegmentId);
+}
+
 export interface CategoryTarget {
   id: string;
   label: string;

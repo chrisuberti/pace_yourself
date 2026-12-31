@@ -4,6 +4,7 @@ import type { LeafletMouseEvent, LatLngBoundsExpression, LatLngExpression } from
 import type { SegmentationSummary, StarterCourseDetail } from "./domain";
 import {
   segmentAtPoint,
+  segmentForPointIndex,
   segmentVisual,
   nearestGeographicPoint,
 } from "./domain";
@@ -78,10 +79,9 @@ export function CourseMap({
     }
     return groups;
   }, [course.points, positions, segmentation]);
-  const selectedSegmentId = segmentation?.point_segment_ids[selectedPointIndex];
-  const selectedSegment = selectedSegmentId === undefined
-    ? undefined
-    : segmentAtPoint(segmentation!, selectedSegmentId);
+  const selectedSegment = segmentation
+    ? segmentForPointIndex(segmentation, selectedPointIndex)
+    : undefined;
   const selectedVisual = selectedSegment && segmentation
     ? segmentVisual(segmentation, selectedSegment)
     : null;

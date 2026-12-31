@@ -1,5 +1,10 @@
 import type {
   CoursePoint,
+  ManualRiderInput,
+  ManualRiderPreview,
+  OptimizationJob,
+  SegmentationInput,
+  SegmentationSummary,
   SessionResponse,
   StarterCourseDetail,
   StarterCourseSummary,
@@ -19,10 +24,15 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value);
 }
 
-async function request(path: string): Promise<unknown> {
+async function request(path: string, init: RequestInit = {}): Promise<unknown> {
   const response = await fetch(path, {
+    ...init,
     credentials: "same-origin",
-    headers: { Accept: "application/json" },
+    headers: {
+      Accept: "application/json",
+      ...(init.body ? { "Content-Type": "application/json" } : {}),
+      ...init.headers,
+    },
   });
   const payload: unknown = await response.json().catch(() => null);
   if (!response.ok) {
@@ -121,5 +131,80 @@ export async function getStarterCourses(): Promise<StarterCourseSummary[]> {
 export async function getStarterCourse(slug: string): Promise<StarterCourseDetail> {
   return parseCourseDetail(
     await request(`/api/courses/starter/${encodeURIComponent(slug)}`),
+  );
+}
+
+export async function previewSegmentation(
+  slug: string,
+  segmentation: SegmentationInput,
+): Promise<SegmentationSummary> {
+  const payload = await request(
+    `/api/courses/starter/${encodeURIComponent(slug)}/segmentation/preview`,
+    { method: "POST", body: JSON.stringify(segmentation) },
+  );
+  if (!isRecord(payload)
+    || !["terrain", "equal", "clustering"].includes(String(payload.method))
+    || !Array.isArray(payload.point_segment_ids)
+    || !Array.isArray(payload.segments)
+    || !Number.isInteger(payload.segment_count)
+    || !Number.isInteger(payload.occurrence_count)) {
+    throw new ApiError("The segmentation preview is invalid.", 502);
+  }
+  return payload as unknown as SegmentationSummary;
+}
+
+export async function previewManualRider(
+  rider: ManualRiderInput,
+): Promise<ManualRiderPreview> {
+  const payload = await request("/api/riders/manual/preview", {
+    method: "POST",
+    body: JSON.stringify(rider),
+  });
+  if (!isRecord(payload)
+    || !isFiniteNumber(payload.system_mass_kg)
+    || !isFiniteNumber(payload.cda_m2)
+    || !isFiniteNumber(payload.watts_per_kg)
+    || !isFiniteNumber(payload.critical_power_w)) {
+    throw new ApiError("The rider response is invalid.", 502);
+  }
+  return payload as unknown as ManualRiderPreview;
+}
+
+function parseJob(payload: unknown): OptimizationJob {
+  if (!isRecord(payload)
+    || typeof payload.job_id !== "string"
+    || typeof payload.stage !== "string"
+    || !["queued", "running", "succeeded", "failed"].includes(String(payload.status))
+    || (payload.result !== null && !isRecord(payload.result))) {
+    throw new ApiError("The optimization job response is invalid.", 502);
+  }
+  if (payload.result !== null) {
+    const result = payload.result;
+    if (!Array.isArray(result.recommended_points)
+      || !Array.isArray(result.time_comparison_points)
+      || !isRecord(result.constant)
+      || !isRecord(result.variable)
+      || !isRecord(result.rider)
+      || typeof result.headline !== "string") {
+      throw new ApiError("The optimization result is incomplete.", 502);
+    }
+  }
+  return payload as unknown as OptimizationJob;
+}
+
+export async function submitOptimization(input: {
+  course_slug: string;
+  rider: ManualRiderInput;
+  segmentation: SegmentationInput;
+}): Promise<OptimizationJob> {
+  return parseJob(await request("/api/plans/jobs", {
+    method: "POST",
+    body: JSON.stringify(input),
+  }));
+}
+
+export async function getOptimizationJob(jobId: string): Promise<OptimizationJob> {
+  return parseJob(
+    await request(`/api/plans/jobs/${encodeURIComponent(jobId)}`),
   );
 }

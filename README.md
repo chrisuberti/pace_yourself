@@ -17,10 +17,12 @@ The production map-first rebuild is being delivered in parallel as a React/Vite
 frontend backed by `app/api/`. Streamlit remains the fallback until the frontend
 reaches feature parity.
 
-## Map-First Frontend (Slice A)
-Slice A provides the live course map, guest starter-course atlas, course
-summary, and synchronized elevation probe. It uses real starter-course geometry
-from the FastAPI service; no Strava data is required.
+## Map-First Frontend
+The map-first frontend provides the live course map, guest starter-course
+atlas, synchronized elevation probe, all three segmentation methods, manual
+rider setup, real optimization, grouped category targets, result charts, and CSV
+export. It uses real starter-course geometry from the FastAPI service; no Strava
+data is required for the guest workflow.
 
 Run the API and frontend in separate terminals:
 ```bash

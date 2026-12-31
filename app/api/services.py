@@ -375,7 +375,7 @@ def _comparison(
             f"Terrain-aware pacing is modeled {delta:.1f} seconds faster than "
             f"the constant-power baseline.",
             (
-                "Spend the extra effort on the climbs."
+                "Use this plan to spend the extra effort on the climbs."
                 if any(moment.grade_pct > 2 and moment.power_w > constant_power
                        for moment in moments)
                 else "Use the terrain-aware plan."

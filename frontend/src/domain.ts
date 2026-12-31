@@ -29,8 +29,175 @@ export interface StarterCourseDetail extends StarterCourseSummary {
 
 export interface SessionResponse {
   authenticated: boolean;
-  capabilities: Record<string, boolean>;
+  capabilities: {
+    starter_courses: boolean;
+    manual_rider: boolean;
+    optimization: boolean;
+    strava: boolean;
+  };
 }
+
+export type BikeType = "Road" | "TT" | "Gravel" | "MTB";
+
+export interface ManualRiderInput {
+  height_m: number;
+  weight_kg: number;
+  bike_type: BikeType;
+  bike_mass_kg: number;
+  position: string;
+  crr: number;
+  critical_power_w: number;
+  w_prime_j: number;
+}
+
+export interface ManualRiderPreview extends ManualRiderInput {
+  system_mass_kg: number;
+  cda_m2: number;
+  watts_per_kg: number;
+}
+
+export type SegmentationMethod = "terrain" | "equal" | "clustering";
+
+export interface SegmentationInput {
+  method: SegmentationMethod;
+  flat_threshold: number;
+  steep_threshold: number;
+  min_segment_distance_m: number;
+  n_segments: number;
+  max_clusters: number;
+  gradient_weight: number;
+  bearing_weight: number;
+  smoothing_distance_m: number;
+  gradient_clip: number;
+}
+
+export interface SegmentSummary {
+  sequence: number;
+  segment_id: number | null;
+  occurrence: number | null;
+  terrain: string;
+  start_m: number;
+  end_m: number;
+  distance_m: number;
+  gradient_pct: number;
+  elevation_m: number | null;
+}
+
+export interface SegmentationSummary {
+  method: SegmentationMethod;
+  params: Record<string, number | string>;
+  segment_count: number;
+  occurrence_count: number;
+  point_segment_ids: number[];
+  segments: SegmentSummary[];
+}
+
+export interface StrategySummary {
+  power_w: number | null;
+  average_power_w: number;
+  elapsed_seconds: number;
+  total_work_j: number;
+}
+
+export interface ResultPoint {
+  distance_m: number;
+  elevation_m: number;
+  gradient_pct: number;
+  power_w: number;
+  speed_kmh: number;
+  w_remaining_j: number;
+  cumulative_time_s: number;
+}
+
+export interface ResultMoment {
+  number: number;
+  label: string;
+  band: string;
+  start_m: number;
+  end_m: number;
+  power_w: number;
+  grade_pct: number;
+  advice: string;
+  start_index: number;
+  stop_index: number;
+}
+
+export interface TimeComparisonPoint {
+  distance_m: number;
+  constant_cumulative_time_s: number;
+  variable_cumulative_time_s: number;
+  variable_ahead_s: number;
+}
+
+export interface RacePlanResult {
+  result_id: string;
+  input_fingerprint: string;
+  course: StarterCourseSummary;
+  course_points: CoursePoint[];
+  rider: ManualRiderPreview;
+  segmentation: SegmentationSummary;
+  recommended_strategy: "constant" | "variable";
+  headline: string;
+  comparison: string;
+  constant: StrategySummary;
+  variable: StrategySummary;
+  moments: ResultMoment[];
+  recommended_points: ResultPoint[];
+  time_comparison_points: TimeComparisonPoint[];
+}
+
+export interface OptimizationJob {
+  job_id: string;
+  input_fingerprint: string;
+  status: "queued" | "running" | "succeeded" | "failed";
+  stage: string;
+  submitted_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  progress_available: false;
+  result: RacePlanResult | null;
+  error: string | null;
+}
+
+export const DEFAULT_SEGMENTATION: SegmentationInput = {
+  method: "terrain",
+  flat_threshold: 2,
+  steep_threshold: 6,
+  min_segment_distance_m: 200,
+  n_segments: 8,
+  max_clusters: 4,
+  gradient_weight: 0.8,
+  bearing_weight: 0.2,
+  smoothing_distance_m: 150,
+  gradient_clip: 12,
+};
+
+export const BIKE_OPTIONS: {
+  label: string;
+  value: BikeType;
+  mass: number;
+  crr: number;
+  positions: string[];
+}[] = [
+  { label: "Road", value: "Road", mass: 8.5, crr: 0.004, positions: ["Hoods", "Drops", "Aero"] },
+  { label: "TT / Tri", value: "TT", mass: 9.5, crr: 0.003, positions: ["Aero"] },
+  { label: "Gravel", value: "Gravel", mass: 10.5, crr: 0.008, positions: ["Hoods", "Drops"] },
+  { label: "MTB", value: "MTB", mass: 12.5, crr: 0.012, positions: ["Flat"] },
+];
+
+export const DEFAULT_RIDER: ManualRiderPreview = {
+  height_m: 1.78,
+  weight_kg: 80,
+  bike_type: "Road",
+  bike_mass_kg: 8.5,
+  position: "Hoods",
+  crr: 0.004,
+  critical_power_w: 250,
+  w_prime_j: 20000,
+  system_mass_kg: 88.5,
+  cda_m2: 0.356,
+  watts_per_kg: 3.125,
+};
 
 export function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
@@ -140,10 +307,89 @@ export function formatElevation(metres: number): string {
   return `${Math.round(metres)} m`;
 }
 
+export function formatElapsedTime(seconds: number): string {
+  const rounded = Math.round(seconds);
+  const hours = Math.floor(rounded / 3600);
+  const minutes = Math.floor((rounded % 3600) / 60);
+  const remainder = rounded % 60;
+  return hours > 0
+    ? `${hours}:${String(minutes).padStart(2, "0")}:${String(remainder).padStart(2, "0")}`
+    : `${minutes}:${String(remainder).padStart(2, "0")}`;
+}
+
 export function compactCourseName(name: string): string {
   return name
     .replace(" Loop CCW", "")
     .replace(" Full Loop", "")
     .replace(" to Cookie Cabin", "")
     .replace(" Official", "");
+}
+
+export function categoryForGrade(grade: number): {
+  id: string;
+  label: string;
+  color: string;
+} {
+  if (grade >= 6) return { id: "steep-climb", label: "Steep climb", color: "#a94331" };
+  if (grade >= 2) return { id: "climb", label: "Climb", color: "#d9481f" };
+  if (grade <= -6) return { id: "steep-descent", label: "Steep descent", color: "#315f91" };
+  if (grade <= -2) return { id: "descent", label: "Descent", color: "#5b8db8" };
+  return { id: "rolling", label: "Rolling / flat", color: "#177e70" };
+}
+
+export interface CategoryTarget {
+  id: string;
+  label: string;
+  color: string;
+  power_w: number;
+  duration_s: number;
+  distance_m: number;
+  occurrences: number;
+}
+
+export function groupedCategoryTargets(result: RacePlanResult): CategoryTarget[] {
+  const grouped = new Map<string, {
+    label: string;
+    color: string;
+    weightedPower: number;
+    duration_s: number;
+    distance_m: number;
+    occurrences: number;
+  }>();
+  const points = result.recommended_points;
+  for (let index = 0; index < points.length; index += 1) {
+    const point = points[index];
+    const previousDistance = index === 0 ? 0 : points[index - 1].distance_m;
+    const duration = index + 1 < points.length
+      ? Math.max(0, points[index + 1].cumulative_time_s - point.cumulative_time_s)
+      : 0;
+    const category = categoryForGrade(point.gradient_pct);
+    const entry = grouped.get(category.id) ?? {
+      ...category,
+      weightedPower: 0,
+      duration_s: 0,
+      distance_m: 0,
+      occurrences: 0,
+    };
+    entry.weightedPower += point.power_w * duration;
+    entry.duration_s += duration;
+    entry.distance_m += Math.max(0, point.distance_m - previousDistance);
+    if (index === 0 || categoryForGrade(points[index - 1].gradient_pct).id !== category.id) {
+      entry.occurrences += 1;
+    }
+    grouped.set(category.id, entry);
+  }
+  return [...grouped.entries()]
+    .map(([id, entry]) => ({
+      id,
+      label: entry.label,
+      color: entry.color,
+      power_w: Math.round(
+        (entry.weightedPower / Math.max(entry.duration_s, 1)) / 5,
+      ) * 5,
+      duration_s: entry.duration_s,
+      distance_m: entry.distance_m,
+      occurrences: entry.occurrences,
+    }))
+    .sort((left, right) => right.power_w - left.power_w);
 }

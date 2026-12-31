@@ -1,13 +1,14 @@
 import { useEffect, useMemo } from "react";
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 import type { LeafletMouseEvent, LatLngBoundsExpression, LatLngExpression } from "leaflet";
-import type { StarterCourseDetail } from "./domain";
-import { nearestGeographicPoint } from "./domain";
+import type { SegmentationSummary, StarterCourseDetail } from "./domain";
+import { categoryForGrade, nearestGeographicPoint } from "./domain";
 
 interface CourseMapProps {
   course: StarterCourseDetail;
   selectedPointIndex: number;
   onSelectPoint: (index: number) => void;
+  segmentation?: SegmentationSummary | null;
 }
 
 function FitCourse({ positions }: { positions: LatLngExpression[] }) {
@@ -35,6 +36,7 @@ export function CourseMap({
   course,
   selectedPointIndex,
   onSelectPoint,
+  segmentation = null,
 }: CourseMapProps) {
   const positions = useMemo(
     () => course.points.map((point) => (
@@ -45,6 +47,35 @@ export function CourseMap({
   const first = course.points[0];
   const last = course.points[course.points.length - 1];
   const selected = course.points[selectedPointIndex] ?? first;
+  const routeGroups = useMemo(() => {
+    if (!segmentation) {
+      return [{ positions, color: "#d9481f" }];
+    }
+    const byId = new Map(
+      segmentation.segments
+        .filter((segment) => segment.segment_id !== null)
+        .map((segment) => [segment.segment_id, categoryForGrade(segment.gradient_pct).color]),
+    );
+    const groups: { positions: [number, number][]; color: string }[] = [];
+    for (let index = 0; index < course.points.length - 1; index += 1) {
+      const segmentId = segmentation.point_segment_ids[index] ?? 0;
+      const color = byId.get(segmentId)
+        ?? categoryForGrade(course.points[index].gradient_pct).color;
+      const previous = groups.at(-1);
+      if (!previous || previous.color !== color) {
+        groups.push({
+          positions: [
+            positions[index],
+            positions[index + 1],
+          ],
+          color,
+        });
+      } else {
+        previous.positions.push(positions[index + 1]);
+      }
+    }
+    return groups;
+  }, [course.points, positions, segmentation]);
 
   const chooseMapPoint = (event: LeafletMouseEvent) => {
     onSelectPoint(nearestGeographicPoint(
@@ -72,11 +103,14 @@ export function CourseMap({
         pathOptions={{ color: "#172a24", opacity: 0.72, weight: 9 }}
         interactive={false}
       />
-      <Polyline
-        positions={positions}
-        pathOptions={{ color: "#d9481f", opacity: 1, weight: 5 }}
-        eventHandlers={{ click: chooseMapPoint }}
-      />
+      {routeGroups.map((group, index) => (
+        <Polyline
+          key={`${group.color}-${index}`}
+          positions={group.positions}
+          pathOptions={{ color: group.color, opacity: 1, weight: 5 }}
+          eventHandlers={{ click: chooseMapPoint }}
+        />
+      ))}
       <CircleMarker
         center={[first.lat, first.lon]}
         radius={7}

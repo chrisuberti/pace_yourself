@@ -1,12 +1,13 @@
 import type { KeyboardEvent, PointerEvent } from "react";
-import type { StarterCourseDetail } from "./domain";
-import { elevationPath, nearestPointIndex } from "./domain";
+import type { SegmentationSummary, StarterCourseDetail } from "./domain";
+import { categoryForGrade, elevationPath, nearestPointIndex } from "./domain";
 import { formatElevation, formatKilometres } from "./domain";
 
 interface ElevationDockProps {
   course: StarterCourseDetail;
   selectedPointIndex: number;
   onSelectPoint: (index: number) => void;
+  segmentation?: SegmentationSummary | null;
 }
 
 const WIDTH = 1200;
@@ -16,6 +17,7 @@ export function ElevationDock({
   course,
   selectedPointIndex,
   onSelectPoint,
+  segmentation = null,
 }: ElevationDockProps) {
   const path = elevationPath(course.points, WIDTH, HEIGHT, 9, 16);
   const selected = course.points[selectedPointIndex] ?? course.points[0];
@@ -100,6 +102,37 @@ export function ElevationDock({
         <span>{(course.distance_m / 2000).toFixed(1)} km</span>
         <span>{(course.distance_m / 1000).toFixed(1)} km</span>
       </div>
+      {segmentation && (
+        <div className="segment-ribbon" role="group" aria-label="Course sections">
+          {segmentation.segments.map((segment) => {
+            const color = categoryForGrade(segment.gradient_pct).color;
+            const isSelected = (
+              selected.distance_m >= segment.start_m
+              && selected.distance_m <= segment.end_m
+            );
+            return (
+              <button
+                key={`${segment.sequence}-${segment.start_m}`}
+                type="button"
+                aria-pressed={isSelected}
+                style={{
+                  backgroundColor: color,
+                  flexGrow: Math.max(1, segment.distance_m),
+                }}
+                onClick={() => onSelectPoint(nearestPointIndex(
+                  course.points,
+                  (segment.start_m + segment.end_m)
+                    / 2
+                    / Math.max(course.distance_m, 1),
+                ))}
+              >
+                <strong>{segment.sequence}</strong>
+                <small>{(segment.distance_m / 1000).toFixed(1)} km</small>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

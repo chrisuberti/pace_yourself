@@ -22,9 +22,12 @@ The map-first line runs independently:
 2. Vite proxies `/api` to `app/api/main.py`.
 3. `app/api/` validates browser contracts and calls the same `Course`, `Rider`,
    and `CourseOptimizer` domain services used by the fallback UI.
-4. Slice A loads starter-course catalog/geometry and keeps the Leaflet route and
-   elevation probe synchronized. Later slices add segmentation, rider setup,
-   optimization results, and authenticated course privacy.
+4. The frontend loads starter-course catalog/geometry, keeps the Leaflet route
+   and elevation probe synchronized, previews all segmentation methods,
+   validates a manual guest rider, and polls real optimization jobs.
+5. Race results are distilled into duration-weighted category targets, then
+   shown with power, cumulative-time, and W' charts plus CSV export.
+   Authenticated course privacy and account controls remain follow-up work.
 
 ## Active Module Boundaries
 ### UI

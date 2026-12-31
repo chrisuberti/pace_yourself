@@ -5,6 +5,8 @@ import {
   groupedCategoryTargets,
   nearestPointIndex,
   routePath,
+  segmentAtPoint,
+  segmentVisual,
 } from "./domain";
 
 const points: CoursePoint[] = [
@@ -41,11 +43,34 @@ describe("course geometry helpers", () => {
     expect(groupedCategoryTargets(result)).toEqual([{
       id: "climb",
       label: "Climb",
-      color: "#d9481f",
+      color: "#ff7f0e",
       power_w: 330,
       duration_s: 40,
       distance_m: 200,
       occurrences: 1,
     }]);
+  });
+
+  it("uses recurring terrain IDs instead of occurrence order", () => {
+    const summary = {
+      method: "terrain" as const,
+      params: {},
+      segment_count: 2,
+      occurrence_count: 3,
+      point_segment_ids: [2, 2, 3, 2],
+      segments: [
+        { sequence: 1, segment_id: 2, occurrence: 1, terrain: "flat", start_m: 0, end_m: 100, distance_m: 100, gradient_pct: 0, elevation_m: 1 },
+        { sequence: 2, segment_id: 3, occurrence: 1, terrain: "climb", start_m: 100, end_m: 150, distance_m: 50, gradient_pct: 3, elevation_m: 2 },
+        { sequence: 3, segment_id: 2, occurrence: 2, terrain: "flat", start_m: 150, end_m: 250, distance_m: 100, gradient_pct: 0, elevation_m: 1 },
+      ],
+    };
+    const flatFirst = segmentVisual(summary, summary.segments[0]);
+    const flatAgain = segmentVisual(summary, summary.segments[2]);
+    const climb = segmentVisual(summary, summary.segments[1]);
+
+    expect(flatAgain).toEqual(flatFirst);
+    expect(flatFirst).toMatchObject({ number: 3, color: "#95a5a6", label: "Flat" });
+    expect(climb).toMatchObject({ number: 4, color: "#ff7f0e", label: "Climb" });
+    expect(segmentAtPoint(summary, 3)).toBe(summary.segments[1]);
   });
 });

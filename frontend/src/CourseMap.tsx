@@ -2,7 +2,11 @@ import { useEffect, useMemo } from "react";
 import { CircleMarker, MapContainer, Polyline, TileLayer, Tooltip, useMap } from "react-leaflet";
 import type { LeafletMouseEvent, LatLngBoundsExpression, LatLngExpression } from "leaflet";
 import type { SegmentationSummary, StarterCourseDetail } from "./domain";
-import { categoryForGrade, nearestGeographicPoint } from "./domain";
+import {
+  segmentAtPoint,
+  segmentVisual,
+  nearestGeographicPoint,
+} from "./domain";
 
 interface CourseMapProps {
   course: StarterCourseDetail;
@@ -49,26 +53,24 @@ export function CourseMap({
   const selected = course.points[selectedPointIndex] ?? first;
   const routeGroups = useMemo(() => {
     if (!segmentation) {
-      return [{ positions, color: "#d9481f" }];
+      return [{ positions, color: "#d9481f", number: 0 }];
     }
-    const byId = new Map(
-      segmentation.segments
-        .filter((segment) => segment.segment_id !== null)
-        .map((segment) => [segment.segment_id, categoryForGrade(segment.gradient_pct).color]),
-    );
-    const groups: { positions: [number, number][]; color: string }[] = [];
+    const groups: { positions: [number, number][]; color: string; number: number }[] = [];
     for (let index = 0; index < course.points.length - 1; index += 1) {
       const segmentId = segmentation.point_segment_ids[index] ?? 0;
-      const color = byId.get(segmentId)
-        ?? categoryForGrade(course.points[index].gradient_pct).color;
+      const segment = segmentAtPoint(segmentation, segmentId);
+      const visual = segment ? segmentVisual(segmentation, segment) : null;
+      const color = visual?.color ?? "#d9481f";
+      const number = visual?.number ?? segmentId;
       const previous = groups.at(-1);
-      if (!previous || previous.color !== color) {
+      if (!previous || previous.color !== color || previous.number !== number) {
         groups.push({
           positions: [
             positions[index],
             positions[index + 1],
           ],
           color,
+          number,
         });
       } else {
         previous.positions.push(positions[index + 1]);
@@ -76,6 +78,13 @@ export function CourseMap({
     }
     return groups;
   }, [course.points, positions, segmentation]);
+  const selectedSegmentId = segmentation?.point_segment_ids[selectedPointIndex];
+  const selectedSegment = selectedSegmentId === undefined
+    ? undefined
+    : segmentAtPoint(segmentation!, selectedSegmentId);
+  const selectedVisual = selectedSegment && segmentation
+    ? segmentVisual(segmentation, selectedSegment)
+    : null;
 
   const chooseMapPoint = (event: LeafletMouseEvent) => {
     onSelectPoint(nearestGeographicPoint(
@@ -105,7 +114,7 @@ export function CourseMap({
       />
       {routeGroups.map((group, index) => (
         <Polyline
-          key={`${group.color}-${index}`}
+          key={`${group.number}-${group.color}-${index}`}
           positions={group.positions}
           pathOptions={{ color: group.color, opacity: 1, weight: 5 }}
           eventHandlers={{ click: chooseMapPoint }}
@@ -134,7 +143,7 @@ export function CourseMap({
       <CircleMarker
         center={[selected.lat, selected.lon]}
         radius={10}
-        pathOptions={{ color: "#ffffff", fillColor: "#d9481f", fillOpacity: 1, weight: 4 }}
+        pathOptions={{ color: "#ffffff", fillColor: selectedVisual?.color ?? "#d9481f", fillOpacity: 1, weight: 4 }}
       >
         <Tooltip direction="top" className="course-map-label" permanent>
           {(selected.distance_m / 1000).toFixed(1)} km · {Math.round(selected.elevation_m)} m

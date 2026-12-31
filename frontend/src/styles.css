@@ -794,6 +794,19 @@ a:focus-visible,
   fill: url("#elevationFill");
 }
 
+.elevation-chart.segmented .profile-area {
+  opacity: 0.22;
+}
+
+.profile-segment-shade {
+  opacity: 0.15;
+}
+
+.profile-segment-number {
+  fill: var(--ink-soft);
+  font: 700 11px "IBM Plex Mono", monospace;
+}
+
 .profile-line-shadow,
 .profile-line {
   fill: none;

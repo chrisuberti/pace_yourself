@@ -92,6 +92,12 @@ export interface SegmentationSummary {
   segments: SegmentSummary[];
 }
 
+export interface SegmentVisual {
+  number: number;
+  color: string;
+  label: string;
+}
+
 export interface StrategySummary {
   power_w: number | null;
   average_power_w: number;
@@ -330,11 +336,63 @@ export function categoryForGrade(grade: number): {
   label: string;
   color: string;
 } {
-  if (grade >= 6) return { id: "steep-climb", label: "Steep climb", color: "#a94331" };
-  if (grade >= 2) return { id: "climb", label: "Climb", color: "#d9481f" };
-  if (grade <= -6) return { id: "steep-descent", label: "Steep descent", color: "#315f91" };
-  if (grade <= -2) return { id: "descent", label: "Descent", color: "#5b8db8" };
-  return { id: "rolling", label: "Rolling / flat", color: "#177e70" };
+  if (grade > 6) return { id: "steep-climb", label: "Steep climb", color: "#d62728" };
+  if (grade > 2) return { id: "climb", label: "Climb", color: "#ff7f0e" };
+  if (grade >= -2) return { id: "rolling", label: "Rolling / flat", color: "#95a5a6" };
+  if (grade >= -6) return { id: "descent", label: "Descent", color: "#1f77b4" };
+  return { id: "steep-descent", label: "Steep descent", color: "#17becf" };
+}
+
+const BAND_VISUALS: Record<string, SegmentVisual> = {
+  steep_descent: { number: 1, color: "#17becf", label: "Steep descent" },
+  descent: { number: 2, color: "#1f77b4", label: "Descent" },
+  flat: { number: 3, color: "#95a5a6", label: "Flat" },
+  climb: { number: 4, color: "#ff7f0e", label: "Climb" },
+  steep_climb: { number: 5, color: "#d62728", label: "Steep climb" },
+};
+
+const SEGMENT_PALETTE = [
+  "#1f77b4",
+  "#ff7f0e",
+  "#2ca02c",
+  "#d62728",
+  "#9467bd",
+  "#8c564b",
+  "#e377c2",
+  "#7f7f7f",
+];
+
+export function segmentVisual(
+  summary: SegmentationSummary,
+  segment: SegmentSummary,
+): SegmentVisual {
+  if (summary.method === "terrain") {
+    return BAND_VISUALS[segment.terrain] ?? {
+      number: (segment.segment_id ?? segment.sequence) + (segment.segment_id === null ? 0 : 1),
+      color: "#95a5a6",
+      label: segment.terrain.replaceAll("_", " "),
+    };
+  }
+  const number = segment.segment_id === null
+    ? segment.sequence
+    : segment.segment_id + 1;
+  return {
+    number,
+    color: SEGMENT_PALETTE[(number - 1) % SEGMENT_PALETTE.length],
+    label: summary.method === "clustering"
+      ? `Terrain group ${number}`
+      : `Section ${number}`,
+  };
+}
+
+export function segmentAtPoint(
+  summary: SegmentationSummary,
+  pointSegmentId: number,
+): SegmentSummary | undefined {
+  if (summary.method === "equal") {
+    return summary.segments.find((segment) => segment.sequence === pointSegmentId);
+  }
+  return summary.segments.find((segment) => segment.segment_id === pointSegmentId);
 }
 
 export interface CategoryTarget {

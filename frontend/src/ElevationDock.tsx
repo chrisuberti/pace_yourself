@@ -1,6 +1,10 @@
 import type { KeyboardEvent, PointerEvent } from "react";
 import type { SegmentationSummary, StarterCourseDetail } from "./domain";
-import { categoryForGrade, elevationPath, nearestPointIndex } from "./domain";
+import {
+  elevationPath,
+  nearestPointIndex,
+  segmentVisual,
+} from "./domain";
 import { formatElevation, formatKilometres } from "./domain";
 
 interface ElevationDockProps {
@@ -68,7 +72,7 @@ export function ElevationDock({
         <p>Move across the profile to locate that point on the map.</p>
       </div>
       <svg
-        className="elevation-chart"
+        className={`elevation-chart ${segmentation ? "segmented" : ""}`}
         viewBox={`0 0 ${WIDTH} ${HEIGHT}`}
         preserveAspectRatio="none"
         role="slider"
@@ -91,6 +95,33 @@ export function ElevationDock({
         </defs>
         <line className="profile-grid" x1="0" y1="40" x2={WIDTH} y2="40" />
         <line className="profile-grid" x1="0" y1="84" x2={WIDTH} y2="84" />
+        {segmentation?.segments.map((segment) => {
+          const visual = segmentVisual(segmentation, segment);
+          const start = Math.max(0, segment.start_m / Math.max(course.distance_m, 1) * WIDTH);
+          const end = Math.min(WIDTH, segment.end_m / Math.max(course.distance_m, 1) * WIDTH);
+          return (
+            <g key={`shade-${segment.sequence}-${segment.start_m}`}>
+              <rect
+                className="profile-segment-shade"
+                x={start}
+                y="0"
+                width={Math.max(1, end - start)}
+                height={HEIGHT}
+                fill={visual.color}
+              />
+              {end - start > 28 && (
+                <text
+                  className="profile-segment-number"
+                  x={(start + end) / 2}
+                  y="18"
+                  textAnchor="middle"
+                >
+                  {visual.number}
+                </text>
+              )}
+            </g>
+          );
+        })}
         <path className="profile-area" d={areaPath} />
         <path className="profile-line-shadow" d={path} />
         <path className="profile-line" d={path} />
@@ -105,7 +136,7 @@ export function ElevationDock({
       {segmentation && (
         <div className="segment-ribbon" role="group" aria-label="Course sections">
           {segmentation.segments.map((segment) => {
-            const color = categoryForGrade(segment.gradient_pct).color;
+            const visual = segmentVisual(segmentation, segment);
             const isSelected = (
               selected.distance_m >= segment.start_m
               && selected.distance_m <= segment.end_m
@@ -115,8 +146,9 @@ export function ElevationDock({
                 key={`${segment.sequence}-${segment.start_m}`}
                 type="button"
                 aria-pressed={isSelected}
+                aria-label={`${visual.label}, group ${visual.number}, occurrence ${segment.occurrence ?? segment.sequence}, ${(segment.distance_m / 1000).toFixed(1)} kilometers`}
                 style={{
-                  backgroundColor: color,
+                  backgroundColor: visual.color,
                   flexGrow: Math.max(1, segment.distance_m),
                 }}
                 onClick={() => onSelectPoint(nearestPointIndex(
@@ -126,7 +158,7 @@ export function ElevationDock({
                     / Math.max(course.distance_m, 1),
                 ))}
               >
-                <strong>{segment.sequence}</strong>
+                <strong>{visual.number}</strong>
                 <small>{(segment.distance_m / 1000).toFixed(1)} km</small>
               </button>
             );

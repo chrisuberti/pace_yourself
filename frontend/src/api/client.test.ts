@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, parseCourseDetail, previewSegmentation } from "./client";
+import {
+  ApiError,
+  parseCourseDetail,
+  previewPowerProfile,
+  previewSegmentation,
+} from "./client";
 
 const point = {
   lat: 47.58,
@@ -90,5 +95,53 @@ describe("course response parsing", () => {
     })).rejects.toThrow(
       "Steep threshold must exceed the flat threshold. Gradient and bearing weights must sum to 1.",
     );
+  });
+});
+
+
+describe("power profile response parsing", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("accepts a complete power profile preview", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({
+        source: "best_efforts",
+        critical_power_w: 280,
+        w_prime_j: 20000,
+        efforts: [{ duration_s: 300, power_w: 346.7 }],
+        curve: [
+          { duration_s: 60, power_w: 613.3 },
+          { duration_s: 3600, power_w: 280 },
+        ],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )));
+    const preview = await previewPowerProfile({
+      source: "best_efforts",
+      best_efforts: { 300: 346.7 },
+    });
+    expect(preview.critical_power_w).toBe(280);
+    expect(preview.curve).toHaveLength(2);
+    expect(preview.efforts[0].duration_s).toBe(300);
+  });
+
+  it("rejects a malformed power profile preview", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({
+        source: "direct",
+        critical_power_w: 280,
+        w_prime_j: 20000,
+        efforts: [],
+        curve: [{ duration_s: 60, power_w: 613.3 }],
+      }),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    )));
+    await expect(previewPowerProfile({
+      source: "direct",
+      critical_power_w: 280,
+      w_prime_j: 20000,
+    })).rejects.toThrow(ApiError);
   });
 });

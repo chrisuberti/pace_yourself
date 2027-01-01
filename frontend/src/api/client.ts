@@ -3,6 +3,8 @@ import type {
   ManualRiderInput,
   ManualRiderPreview,
   OptimizationJob,
+  PowerProfileInput,
+  PowerProfilePreview,
   SegmentationInput,
   SegmentationSummary,
   SessionResponse,
@@ -176,6 +178,30 @@ export async function previewManualRider(
     throw new ApiError("The rider response is invalid.", 502);
   }
   return payload as unknown as ManualRiderPreview;
+}
+
+export async function previewPowerProfile(
+  input: PowerProfileInput,
+): Promise<PowerProfilePreview> {
+  const payload = await request("/api/riders/manual/power-profile", {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+  if (!isRecord(payload)
+    || !["direct", "rider_type", "best_efforts"].includes(String(payload.source))
+    || !isFiniteNumber(payload.critical_power_w)
+    || !isFiniteNumber(payload.w_prime_j)
+    || !Array.isArray(payload.efforts)
+    || !Array.isArray(payload.curve)
+    || payload.curve.length < 2
+    || [...payload.efforts, ...payload.curve].some(
+      (point) => !isRecord(point)
+        || !isFiniteNumber(point.duration_s)
+        || !isFiniteNumber(point.power_w),
+    )) {
+    throw new ApiError("The power profile response is invalid.", 502);
+  }
+  return payload as unknown as PowerProfilePreview;
 }
 
 function parseJob(payload: unknown): OptimizationJob {

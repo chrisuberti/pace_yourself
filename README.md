@@ -22,7 +22,9 @@ The course workspace provides the live course map, guest starter-course
 atlas, synchronized elevation probe, all three segmentation methods, manual
 rider setup, real optimization, grouped category targets, result charts, and CSV
 export. It uses real starter-course geometry from the FastAPI service; no Strava
-data is required for the guest workflow.
+data is required for the guest workflow. Course distances and chart axes use
+the same processed geometry. On narrow screens, the segmentation, rider, and
+plan controls appear below the map so the route remains visible.
 
 Run the API and frontend in separate terminals:
 ```bash

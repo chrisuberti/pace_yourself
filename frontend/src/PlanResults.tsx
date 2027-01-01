@@ -3,6 +3,7 @@ import { ElevationDock } from "./ElevationDock";
 import {
   RESULT_CHART_PADDING,
   RESULT_CHART_WIDTH,
+  steppedIntervalPath,
 } from "./chart-layout";
 import type {
   RacePlanResult,
@@ -31,6 +32,7 @@ function PowerChart({ result }: { result: RacePlanResult }) {
   const height = 235;
   const padding = RESULT_CHART_PADDING;
   const points = result.recommended_points;
+  if (points.length < 2) return null;
   const distance = Math.max(result.course.distance_m, 1);
   const maxPower = Math.max(
     result.rider.critical_power_w,
@@ -47,7 +49,7 @@ function PowerChart({ result }: { result: RacePlanResult }) {
     + (1 - power / maxPower)
       * (height - padding.top - padding.bottom)
   );
-  const powerPath = plotLine(
+  const powerPath = steppedIntervalPath(
     points.map((point) => point.power_w),
     x,
     y,

@@ -8,6 +8,7 @@ import type {
 } from "./domain";
 import {
   categoryForGrade,
+  intervalEndIndex,
   segmentAtPoint,
   segmentForPointIndex,
   segmentVisual,
@@ -34,11 +35,11 @@ function FitCourse({
   useEffect(() => {
     const bounds = positions as LatLngBoundsExpression;
     const fit = () => {
-      const compact = map.getSize().x < 720;
+      const compact = map.getSize().x <= 720;
       map.fitBounds(bounds, {
         animate: false,
         paddingTopLeft: compact
-          ? [28, 228]
+          ? [28, hasRightPanel ? 120 : 228]
           : hasRightPanel
             ? [40, 40]
             : [420, 40],
@@ -49,6 +50,7 @@ function FitCourse({
             : [40, 40],
       });
     };
+    map.invalidateSize({ pan: false });
     fit();
     map.on("resize", fit);
     return () => {
@@ -78,15 +80,13 @@ export function CourseMap({
   const routeGroups = useMemo(() => {
     if (result) {
       const groups: { positions: [number, number][]; color: string; number: number }[] = [];
-      let resultIndex = 0;
+      let resultIndex = 1;
       for (let index = 0; index < course.points.length - 1; index += 1) {
-        const distance = course.points[index].distance_m;
-        while (
-          resultIndex + 1 < result.recommended_points.length
-          && result.recommended_points[resultIndex + 1].distance_m < distance
-        ) {
-          resultIndex += 1;
-        }
+        resultIndex = intervalEndIndex(
+          result.recommended_points,
+          course.points[index + 1].distance_m,
+          resultIndex,
+        );
         const category = categoryForGrade(
           result.recommended_points[resultIndex].gradient_pct,
         );
@@ -108,7 +108,7 @@ export function CourseMap({
     }
     const groups: { positions: [number, number][]; color: string; number: number }[] = [];
     for (let index = 0; index < course.points.length - 1; index += 1) {
-      const segmentId = segmentation.point_segment_ids[index] ?? 0;
+      const segmentId = segmentation.point_segment_ids[index + 1] ?? 0;
       const segment = segmentAtPoint(segmentation, segmentId);
       const visual = segment ? segmentVisual(segmentation, segment) : null;
       const color = visual?.color ?? "#d9481f";
@@ -131,16 +131,9 @@ export function CourseMap({
   }, [course.points, positions, result, segmentation]);
   let selectedVisualColor: string | null = null;
   if (result) {
-    const selectedDistance = selected.distance_m;
-    const selectedResultPoint = result.recommended_points.reduce(
-      (closest, point) => (
-        Math.abs(point.distance_m - selectedDistance)
-        < Math.abs(closest.distance_m - selectedDistance)
-          ? point
-          : closest
-      ),
-      result.recommended_points[0],
-    );
+    const selectedResultPoint = result.recommended_points[
+      intervalEndIndex(result.recommended_points, selected.distance_m)
+    ];
     selectedVisualColor = categoryForGrade(selectedResultPoint.gradient_pct).color;
   } else if (segmentation) {
     const selectedSegment = segmentForPointIndex(

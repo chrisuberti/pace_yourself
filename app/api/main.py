@@ -178,6 +178,8 @@ def _verified_guest_id(cookie: str | None) -> str | None:
         normalized = str(UUID(guest_id))
     except ValueError:
         return None
+    if not signature.isascii():
+        return None
     expected = hmac.new(
         _GUEST_SECRET,
         normalized.encode("ascii"),

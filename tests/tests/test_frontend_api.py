@@ -56,6 +56,22 @@ def test_guest_cookie_must_be_server_signed():
     assert forged.post("/api/plans/jobs", json=_job_request()).status_code == 401
 
 
+def test_non_ascii_guest_signature_is_rejected_and_session_replaces_it():
+    guest_id = "00000000-0000-0000-0000-000000000001"
+    headers = [(b"cookie", f"pace_guest_id={guest_id}.\xe9".encode("latin-1"))]
+    with TestClient(app) as guest:
+        assert guest.post(
+            "/api/plans/jobs", json=_job_request(), headers=headers,
+        ).status_code == 401
+        assert guest.get("/api/plans/jobs/unknown", headers=headers).status_code == 401
+        response = guest.get("/api/session", headers=headers)
+
+    assert response.status_code == 200
+    replacement = response.cookies["pace_guest_id"]
+    assert replacement.isascii()
+    assert replacement.split(".", 1)[0] != guest_id
+
+
 def test_real_starter_course_catalog_and_geometry_have_explicit_units():
     catalog = client.get("/api/courses/starter")
     assert catalog.status_code == 200
@@ -77,6 +93,8 @@ def test_real_starter_course_catalog_and_geometry_have_explicit_units():
     assert payload["is_loop"] is True
     assert payload["points"][0]["distance_m"] == 0
     assert payload["points"][-1]["distance_m"] > 9000
+    summary = next(course for course in courses if course["slug"] == payload["slug"])
+    assert summary["distance_m"] == payload["distance_m"] == payload["points"][-1]["distance_m"]
     assert all(
         point["distance_m"] >= previous["distance_m"]
         for previous, point in zip(payload["points"], payload["points"][1:])
@@ -379,6 +397,9 @@ def test_real_optimizer_result_is_finite_and_recommends_a_detailed_strategy():
     assert result.time_comparison_points[0].distance_m == 0
     assert result.time_comparison_points[0].variable_ahead_s == 0
     final_comparison = result.time_comparison_points[-1]
+    assert result.course.distance_m == result.course_points[-1].distance_m
+    assert result.recommended_points[-1].distance_m == pytest.approx(result.course.distance_m)
+    assert final_comparison.distance_m == pytest.approx(result.course.distance_m)
     expected_final_delta = (
         result.constant.elapsed_seconds - result.variable.elapsed_seconds
     )

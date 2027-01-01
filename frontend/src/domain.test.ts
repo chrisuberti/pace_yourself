@@ -1,8 +1,10 @@
 import { describe, expect, it } from "vitest";
-import type { CoursePoint, RacePlanResult } from "./domain";
+import { steppedIntervalPath } from "./chart-layout";
+import type { CoursePoint } from "./domain";
 import {
   elevationPath,
   groupedCategoryTargets,
+  intervalEndIndex,
   intervalWeightedPower,
   nearestPointIndex,
   routePath,
@@ -34,23 +36,36 @@ describe("course geometry helpers", () => {
     expect(elevation).not.toContain("Infinity");
   });
 
-  it("duration-weights category targets and rounds them to 5 watts", () => {
+  it("groups traveled intervals only and duration-weights targets to the nearest 5 watts", () => {
     const result = {
       recommended_points: [
-        { distance_m: 0, elevation_m: 0, gradient_pct: 3, power_w: 300, speed_kmh: 20, w_remaining_j: 20000, cumulative_time_s: 0 },
-        { distance_m: 100, elevation_m: 3, gradient_pct: 3, power_w: 340, speed_kmh: 20, w_remaining_j: 19000, cumulative_time_s: 10 },
+        { distance_m: 0, elevation_m: 0, gradient_pct: 0, power_w: 200, speed_kmh: 20, w_remaining_j: 20000, cumulative_time_s: 0 },
+        { distance_m: 0, elevation_m: 0, gradient_pct: -3, power_w: 200, speed_kmh: 20, w_remaining_j: 20000, cumulative_time_s: 0 },
+        { distance_m: 100, elevation_m: 3, gradient_pct: 3, power_w: 310, speed_kmh: 20, w_remaining_j: 19000, cumulative_time_s: 10 },
         { distance_m: 200, elevation_m: 6, gradient_pct: 3, power_w: 340, speed_kmh: 20, w_remaining_j: 17000, cumulative_time_s: 40 },
       ],
-    } as RacePlanResult;
+    };
     expect(groupedCategoryTargets(result)).toEqual([{
       id: "climb",
       label: "Climb",
       color: "#ff7f0e",
-      power_w: 340,
+      power_w: 335,
       duration_s: 40,
       distance_m: 200,
       occurrences: 1,
     }]);
+  });
+
+  it("uses the result sample ending the interval, including exact boundaries", () => {
+    const samples = [{ distance_m: 0 }, { distance_m: 100 }, { distance_m: 220 }];
+    expect(intervalEndIndex(samples, 25)).toBe(1);
+    expect(intervalEndIndex(samples, 100)).toBe(1);
+    expect(intervalEndIndex(samples, 101, 1)).toBe(2);
+  });
+
+  it("holds each power target over its preceding interval without drawing ramps", () => {
+    expect(steppedIntervalPath([200, 300, 260], (index) => index * 10, (value) => 400 - value))
+      .toBe("M0.00,100.00H10.00V140.00H20.00");
   });
 
   it("uses recurring terrain IDs instead of occurrence order", () => {
@@ -110,13 +125,15 @@ describe("course geometry helpers", () => {
       occurrence_count: 2,
       point_segment_ids: [1, 2, 2],
       segments: [
-        { sequence: 1, segment_id: null, occurrence: null, terrain: "flat", start_m: 0, end_m: 100, distance_m: 100, gradient_pct: 0, elevation_m: 1 },
-        { sequence: 2, segment_id: null, occurrence: null, terrain: "climb", start_m: 100, end_m: 250, distance_m: 150, gradient_pct: 3, elevation_m: 2 },
+        { sequence: 1, segment_id: 1, occurrence: null, terrain: "flat", start_m: 0, end_m: 100, distance_m: 100, gradient_pct: 0, elevation_m: 1 },
+        { sequence: 2, segment_id: 2, occurrence: null, terrain: "climb", start_m: 100, end_m: 250, distance_m: 150, gradient_pct: 3, elevation_m: 2 },
       ],
     };
     // Equal sections use the assigned sequence even near an idealized boundary.
     expect(segmentForPointIndex(equal, 0, 0)).toBe(equal.segments[0]);
     expect(segmentForPointIndex(equal, 1, 99)).toBe(equal.segments[1]);
+    expect(segmentVisual(equal, equal.segments[0])).toMatchObject({ number: 1, label: "Section 1" });
+    expect(segmentVisual(equal, equal.segments[1])).toMatchObject({ number: 2, label: "Section 2" });
   });
 
   it("returns undefined for a point with no segment mapping", () => {

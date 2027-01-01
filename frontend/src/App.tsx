@@ -294,14 +294,16 @@ export default function App() {
   return (
     <main className="app-shell">
       <section className={`map-stage step-${activeStep}`} aria-label="Course workspace">
-        <CourseMap
-          course={selectedCourse}
-          selectedPointIndex={selectedPointIndex}
-          onSelectPoint={setSelectedPointIndex}
-          segmentation={segmentationSummary}
-          result={result}
-          hasRightPanel={activeStep > 0}
-        />
+        <div className="map-viewport">
+          <CourseMap
+            course={selectedCourse}
+            selectedPointIndex={selectedPointIndex}
+            onSelectPoint={setSelectedPointIndex}
+            segmentation={segmentationSummary}
+            result={result}
+            hasRightPanel={activeStep > 0}
+          />
+        </div>
 
         <nav className="workflow-rail" aria-label="Race plan workflow">
           <a className="wordmark" href="/" aria-label="Pace Yourself home">

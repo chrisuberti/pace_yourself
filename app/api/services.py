@@ -38,21 +38,15 @@ from app.starter_courses import (
 
 
 def starter_course_catalog() -> list[StarterCourseSummary]:
-    return [starter_course_summary(starter) for starter in STARTER_COURSES]
+    return [
+        _starter_course_summary(starter_course_detail(starter.slug))
+        for starter in STARTER_COURSES
+    ]
 
 
-def starter_course_summary(starter) -> StarterCourseSummary:
-    return StarterCourseSummary(
-        slug=starter.slug,
-        name=starter.name,
-        location=starter.location,
-        description=starter.description,
-        distance_m=starter.distance_m,
-        elevation_gain_m=starter.elevation_gain_m,
-        elevation_source=starter.elevation_source,
-        source_url=starter.segment_url,
-        research_url=starter.research_url,
-        is_virtual=starter.is_virtual,
+def _starter_course_summary(detail: StarterCourseDetail) -> StarterCourseSummary:
+    return StarterCourseSummary.model_validate(
+        detail.model_dump(include=set(StarterCourseSummary.model_fields)),
     )
 
 
@@ -75,7 +69,16 @@ def starter_course_detail(slug: str) -> StarterCourseDetail:
         float(last['lat']), float(last['lon']),
     )
     return StarterCourseDetail(
-        **starter_course_summary(starter).model_dump(),
+        slug=starter.slug,
+        name=starter.name,
+        location=starter.location,
+        description=starter.description,
+        distance_m=float(last['cumulative_distance']),
+        elevation_gain_m=starter.elevation_gain_m,
+        elevation_source=starter.elevation_source,
+        source_url=starter.segment_url,
+        research_url=starter.research_url,
+        is_virtual=starter.is_virtual,
         point_count=len(points),
         elevation_min_m=float(points['altitude'].min()),
         elevation_max_m=float(points['altitude'].max()),
@@ -173,7 +176,7 @@ def run_optimization(
     return RacePlanResult(
         result_id=result_id,
         input_fingerprint="supplied-by-job",
-        course=starter_course_summary(get_starter_course(request.course_slug)),
+        course=_starter_course_summary(detail),
         course_points=detail.points,
         rider=rider,
         segmentation=segmentation,

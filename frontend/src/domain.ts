@@ -347,6 +347,19 @@ export function categoryForGrade(grade: number): {
   return { id: "steep-descent", label: "Steep descent", color: "#17becf" };
 }
 
+export function intervalEndIndex(
+  points: readonly Pick<ResultPoint, "distance_m">[],
+  distanceM: number,
+  fromIndex = 1,
+): number {
+  const lastIndex = points.length - 1;
+  let index = Math.min(fromIndex, lastIndex);
+  while (index < lastIndex && points[index].distance_m < distanceM) {
+    index += 1;
+  }
+  return index;
+}
+
 const BAND_VISUALS: Record<string, SegmentVisual> = {
   steep_descent: { number: 1, color: "#17becf", label: "Steep descent" },
   descent: { number: 2, color: "#1f77b4", label: "Descent" },
@@ -377,9 +390,9 @@ export function segmentVisual(
       label: segment.terrain.replaceAll("_", " "),
     };
   }
-  const number = segment.segment_id === null
-    ? segment.sequence
-    : segment.segment_id + 1;
+  const number = summary.method === "clustering" && segment.segment_id !== null
+    ? segment.segment_id + 1
+    : segment.sequence;
   return {
     number,
     color: SEGMENT_PALETTE[(number - 1) % SEGMENT_PALETTE.length],
@@ -457,7 +470,9 @@ export function intervalWeightedPower(
   return firstPower;
 }
 
-export function groupedCategoryTargets(result: RacePlanResult): CategoryTarget[] {
+export function groupedCategoryTargets(
+  result: Pick<RacePlanResult, "recommended_points">,
+): CategoryTarget[] {
   const grouped = new Map<string, {
     label: string;
     color: string;
@@ -469,11 +484,13 @@ export function groupedCategoryTargets(result: RacePlanResult): CategoryTarget[]
     fallbackCount: number;
   }>();
   const points = result.recommended_points;
-  for (let index = 0; index < points.length; index += 1) {
+  let previousCategoryId: string | undefined;
+  for (let index = 1; index < points.length; index += 1) {
     const point = points[index];
-    const previousDistance = index === 0 ? 0 : points[index - 1].distance_m;
-    const previousTime = index === 0 ? 0 : points[index - 1].cumulative_time_s;
-    const duration = Math.max(0, point.cumulative_time_s - previousTime);
+    const previous = points[index - 1];
+    const distance = point.distance_m - previous.distance_m;
+    if (distance <= 0) continue;
+    const duration = Math.max(0, point.cumulative_time_s - previous.cumulative_time_s);
     const category = categoryForGrade(point.gradient_pct);
     const entry = grouped.get(category.id) ?? {
       ...category,
@@ -486,12 +503,13 @@ export function groupedCategoryTargets(result: RacePlanResult): CategoryTarget[]
     };
     entry.weightedPower += point.power_w * duration;
     entry.duration_s += duration;
-    entry.distance_m += Math.max(0, point.distance_m - previousDistance);
+    entry.distance_m += distance;
     entry.fallbackPower += point.power_w;
     entry.fallbackCount += 1;
-    if (index === 0 || categoryForGrade(points[index - 1].gradient_pct).id !== category.id) {
+    if (previousCategoryId !== category.id) {
       entry.occurrences += 1;
     }
+    previousCategoryId = category.id;
     grouped.set(category.id, entry);
   }
   return [...grouped.entries()]

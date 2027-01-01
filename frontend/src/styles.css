@@ -80,6 +80,11 @@ a:focus-visible,
     #dce5da;
 }
 
+.map-viewport {
+  position: absolute;
+  inset: 0;
+}
+
 .course-map {
   position: absolute;
   inset: 0;
@@ -1277,8 +1282,18 @@ a:focus-visible,
 @media (max-width: 720px) {
   .map-stage {
     flex: none;
+    min-height: 0;
+  }
+
+  .map-viewport {
+    position: relative;
     min-height: 560px;
     height: 66dvh;
+  }
+
+  .map-stage:not(.step-0) .map-viewport {
+    min-height: 320px;
+    height: min(52dvh, 460px);
   }
 
   .workflow-rail {
@@ -1326,11 +1341,11 @@ a:focus-visible,
   }
 
   .workflow-panel {
-    top: 104px;
-    right: 8px;
-    left: 8px;
+    position: static;
     width: auto;
-    max-height: calc(100% - 116px);
+    max-height: none;
+    margin: 8px;
+    overflow: visible;
     padding: 15px;
   }
 

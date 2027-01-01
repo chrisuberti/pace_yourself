@@ -9,6 +9,7 @@ import type {
 import {
   categoryForGrade,
   segmentAtPoint,
+  segmentForPointIndex,
   segmentVisual,
   nearestGeographicPoint,
 } from "./domain";
@@ -142,8 +143,9 @@ export function CourseMap({
     );
     selectedVisualColor = categoryForGrade(selectedResultPoint.gradient_pct).color;
   } else if (segmentation) {
-    const selectedSegmentId = segmentation.point_segment_ids[selectedPointIndex];
-    const selectedSegment = segmentAtPoint(segmentation, selectedSegmentId);
+    const selectedSegment = segmentForPointIndex(
+      segmentation, selectedPointIndex, selected.distance_m,
+    );
     selectedVisualColor = selectedSegment
       ? segmentVisual(segmentation, selectedSegment).color
       : null;

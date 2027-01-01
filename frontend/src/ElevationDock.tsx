@@ -8,6 +8,7 @@ import {
   categoryForGrade,
   elevationPath,
   nearestPointIndex,
+  segmentForPointIndex,
   segmentVisual,
 } from "./domain";
 import { formatElevation, formatKilometres } from "./domain";
@@ -47,6 +48,12 @@ export function ElevationDock({
     PLOT_RIGHT,
   );
   const selected = course.points[selectedPointIndex] ?? course.points[0];
+  const selectedSegment = !result && segmentation
+    ? segmentForPointIndex(segmentation, selectedPointIndex, selected.distance_m)
+    : undefined;
+  const selectedVisual = selectedSegment && segmentation
+    ? segmentVisual(segmentation, selectedSegment)
+    : null;
   const distanceRange = (
     course.points[course.points.length - 1].distance_m
     - course.points[0].distance_m
@@ -91,6 +98,24 @@ export function ElevationDock({
             {selected.gradient_pct >= 0 ? "+" : ""}
             {selected.gradient_pct.toFixed(1)}%
           </span>
+          {selectedSegment && selectedVisual && (
+            <span className="dock-segment">
+              <span
+                className="dock-segment-swatch"
+                style={{ background: selectedVisual.color }}
+                aria-hidden="true"
+              />
+              {selectedVisual.number} · {selectedVisual.label}
+              <span className="dock-segment-meta">
+                {formatKilometres(selectedSegment.start_m)}
+                {"–"}
+                {formatKilometres(selectedSegment.end_m)}
+                <span aria-hidden="true"> · </span>
+                {selectedSegment.gradient_pct >= 0 ? "+" : ""}
+                {selectedSegment.gradient_pct.toFixed(1)}%
+              </span>
+            </span>
+          )}
         </div>
         <p>Move across the profile to locate that point on the map.</p>
       </div>

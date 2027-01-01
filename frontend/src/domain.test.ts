@@ -7,6 +7,7 @@ import {
   nearestPointIndex,
   routePath,
   segmentAtPoint,
+  segmentForPointIndex,
   segmentVisual,
 } from "./domain";
 
@@ -83,5 +84,55 @@ describe("course geometry helpers", () => {
     ];
     expect(intervalWeightedPower(points, 0, 200)).toBeCloseTo(366.667, 3);
     expect(intervalWeightedPower(points, 50, 150)).toBeCloseTo(366.667, 3);
+  });
+
+  it("resolves the selected point's segment for each segmentation method", () => {
+    const terrain = {
+      method: "terrain" as const,
+      params: {},
+      segment_count: 2,
+      occurrence_count: 3,
+      point_segment_ids: [2, 2, 3, 2],
+      segments: [
+        { sequence: 1, segment_id: 2, occurrence: 1, terrain: "flat", start_m: 0, end_m: 100, distance_m: 100, gradient_pct: 0, elevation_m: 1 },
+        { sequence: 2, segment_id: 3, occurrence: 1, terrain: "climb", start_m: 100, end_m: 150, distance_m: 50, gradient_pct: 3, elevation_m: 2 },
+        { sequence: 3, segment_id: 2, occurrence: 2, terrain: "flat", start_m: 150, end_m: 250, distance_m: 100, gradient_pct: 0, elevation_m: 1 },
+      ],
+    };
+    expect(segmentForPointIndex(terrain, 0, 0)).toBe(terrain.segments[0]);
+    expect(segmentForPointIndex(terrain, 2, 100)).toBe(terrain.segments[1]);
+    expect(segmentForPointIndex(terrain, 3, 250)).toBe(terrain.segments[2]);
+
+    const equal = {
+      method: "equal" as const,
+      params: {},
+      segment_count: 2,
+      occurrence_count: 2,
+      point_segment_ids: [1, 2, 2],
+      segments: [
+        { sequence: 1, segment_id: null, occurrence: null, terrain: "flat", start_m: 0, end_m: 100, distance_m: 100, gradient_pct: 0, elevation_m: 1 },
+        { sequence: 2, segment_id: null, occurrence: null, terrain: "climb", start_m: 100, end_m: 250, distance_m: 150, gradient_pct: 3, elevation_m: 2 },
+      ],
+    };
+    // Equal sections use the assigned sequence even near an idealized boundary.
+    expect(segmentForPointIndex(equal, 0, 0)).toBe(equal.segments[0]);
+    expect(segmentForPointIndex(equal, 1, 99)).toBe(equal.segments[1]);
+  });
+
+  it("returns undefined for a point with no segment mapping", () => {
+    const summary = {
+      method: "clustering" as const,
+      params: {},
+      segment_count: 1,
+      occurrence_count: 1,
+      point_segment_ids: [0, 99],
+      segments: [
+        { sequence: 1, segment_id: 0, occurrence: 1, terrain: "flat", start_m: 0, end_m: 100, distance_m: 100, gradient_pct: 0, elevation_m: 1 },
+      ],
+    };
+    expect(segmentForPointIndex(summary, 0, 0)).toBe(summary.segments[0]);
+    expect(segmentForPointIndex(summary, 1, 50)).toBeUndefined();
+    expect(segmentForPointIndex(summary, 5, 50)).toBeUndefined();
+    expect(segmentForPointIndex(summary, -1, 50)).toBeUndefined();
   });
 });

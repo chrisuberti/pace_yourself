@@ -240,9 +240,18 @@ export function nearestGeographicPoint(
   let nearest = 0;
   let best = Number.POSITIVE_INFINITY;
   points.forEach((point, index) => {
-    const latDelta = point.lat - lat;
-    const lonDelta = point.lon - lon;
-    const distance = latDelta * latDelta + lonDelta * lonDelta;
+    const latRadians = lat * Math.PI / 180;
+    const pointLatRadians = point.lat * Math.PI / 180;
+    const latDelta = pointLatRadians - latRadians;
+    const lonDelta = (point.lon - lon) * Math.PI / 180;
+    const haversine = Math.sin(latDelta / 2) ** 2
+      + Math.cos(latRadians) * Math.cos(pointLatRadians)
+        * Math.sin(lonDelta / 2) ** 2;
+    const boundedHaversine = Math.min(1, Math.max(0, haversine));
+    const distance = 2 * Math.atan2(
+      Math.sqrt(boundedHaversine),
+      Math.sqrt(1 - boundedHaversine),
+    );
     if (distance < best) {
       best = distance;
       nearest = index;

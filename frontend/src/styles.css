@@ -1075,7 +1075,7 @@ a:focus-visible,
 }
 
 .cp-label {
-  fill: var(--amber);
+  fill: var(--ink);
 }
 
 .constant-label {

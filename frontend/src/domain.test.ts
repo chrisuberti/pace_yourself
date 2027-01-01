@@ -6,6 +6,7 @@ import {
   groupedCategoryTargets,
   intervalEndIndex,
   intervalWeightedPower,
+  nearestGeographicPoint,
   nearestPointIndex,
   routePath,
   segmentAtPoint,
@@ -24,6 +25,15 @@ describe("course geometry helpers", () => {
     expect(nearestPointIndex(points, 0)).toBe(0);
     expect(nearestPointIndex(points, 0.48)).toBe(1);
     expect(nearestPointIndex(points, 1)).toBe(2);
+  });
+
+  it("finds map points by geographic rather than degree distance", () => {
+    const nearRoutePoints: CoursePoint[] = [
+      { lat: 47.00008, lon: 0, distance_m: 0, elevation_m: 0, gradient_pct: 0 },
+      { lat: 47, lon: 0.0001, distance_m: 8, elevation_m: 0, gradient_pct: 0 },
+    ];
+
+    expect(nearestGeographicPoint(nearRoutePoints, 47, 0)).toBe(1);
   });
 
   it("projects route and elevation geometry to finite SVG paths", () => {

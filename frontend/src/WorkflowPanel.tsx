@@ -209,7 +209,7 @@ export function WorkflowPanel({
           <div className="control-grid">
             <label>Height <span><input type="number" min="1.4" max="2.2" step="0.01" value={riderDraft.height_m} onChange={(event) => setRiderDraft((current) => ({ ...current, height_m: Number(event.target.value) }))} /> m</span></label>
             <label>Weight <span><input type="number" min="35" max="160" step="0.5" value={riderDraft.weight_kg} onChange={(event) => setRiderDraft((current) => ({ ...current, weight_kg: Number(event.target.value) }))} /> kg</span></label>
-            <label>Critical power <span><input type="number" min="50" max="800" step="5" value={riderDraft.critical_power_w} onChange={(event) => setRiderDraft((current) => ({ ...current, critical_power_w: Number(event.target.value) }))} /> W</span></label>
+            <label>Critical power <span><input type="number" min="100" max="500" step="5" value={riderDraft.critical_power_w} onChange={(event) => setRiderDraft((current) => ({ ...current, critical_power_w: Number(event.target.value) }))} /> W</span></label>
             <label>W′ <span><input type="number" min="1" max="100" step="1" value={riderDraft.w_prime_j / 1000} onChange={(event) => setRiderDraft((current) => ({ ...current, w_prime_j: Number(event.target.value) * 1000 }))} /> kJ</span></label>
             <label>
               Bike

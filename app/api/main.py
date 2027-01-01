@@ -5,9 +5,12 @@ import os
 import hashlib
 import hmac
 import secrets
+from collections import defaultdict, deque
+import threading
+import time
 from uuid import UUID, uuid4
 
-from fastapi import Cookie, FastAPI, HTTPException, Response, status
+from fastapi import Cookie, FastAPI, HTTPException, Request, Response, status
 
 from app.api.schemas import (
     ManualRiderInput,
@@ -44,6 +47,12 @@ _GUEST_SECRET = (
 if isinstance(_GUEST_SECRET, str):
     _GUEST_SECRET = _GUEST_SECRET.encode("utf-8")
 
+_GUEST_RATE_WINDOW_SECONDS = 60
+_GUEST_SESSION_LIMIT_PER_IP = 30
+_GUEST_JOB_LIMIT_PER_IP = 10
+_GUEST_RATE_LIMITS: dict[tuple[str, str], deque[float]] = defaultdict(deque)
+_GUEST_RATE_LIMIT_LOCK = threading.Lock()
+
 
 @app.get("/api/health", tags=["system"])
 def health() -> dict[str, str]:
@@ -52,10 +61,18 @@ def health() -> dict[str, str]:
 
 @app.get("/api/session", response_model=SessionResponse, tags=["session"])
 def session(
+    request: Request,
     response: Response,
     guest_id: str | None = Cookie(default=None, alias="pace_guest_id"),
 ) -> SessionResponse:
-    value = _verified_guest_id(guest_id) or str(uuid4())
+    value = _verified_guest_id(guest_id)
+    if value is None:
+        _enforce_guest_rate_limit(
+            request,
+            "session",
+            _GUEST_SESSION_LIMIT_PER_IP,
+        )
+        value = str(uuid4())
     signed_cookie = _sign_guest_id(value)
     response.set_cookie(
         key="pace_guest_id",
@@ -142,9 +159,15 @@ def preview_segmentation(
 )
 def create_optimization_job(
     request: OptimizationJobInput,
+    http_request: Request,
     guest_cookie: str = Cookie(default=None, alias="pace_guest_id"),
 ) -> OptimizationJob:
     owner = _require_guest_owner(guest_cookie, "submitting a plan")
+    _enforce_guest_rate_limit(
+        http_request,
+        "job",
+        _GUEST_JOB_LIMIT_PER_IP,
+    )
     return submit_job(owner, request)
 
 
@@ -198,3 +221,29 @@ def _require_guest_owner(cookie: str | None, action: str) -> str:
             ),
         )
     return owner
+
+
+def _enforce_guest_rate_limit(request: Request, bucket: str, limit: int) -> None:
+    client_host = request.client.host if request.client else "unknown"
+    key = (bucket, client_host)
+    now = time.monotonic()
+    cutoff = now - _GUEST_RATE_WINDOW_SECONDS
+    with _GUEST_RATE_LIMIT_LOCK:
+        timestamps = _GUEST_RATE_LIMITS[key]
+        while timestamps and timestamps[0] <= cutoff:
+            timestamps.popleft()
+        if len(timestamps) >= limit:
+            raise HTTPException(
+                status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                detail=(
+                    "Too many guest requests from this client. "
+                    "Wait a minute and try again."
+                ),
+                headers={"Retry-After": str(_GUEST_RATE_WINDOW_SECONDS)},
+            )
+        timestamps.append(now)
+
+
+def reset_guest_rate_limits_for_tests() -> None:
+    with _GUEST_RATE_LIMIT_LOCK:
+        _GUEST_RATE_LIMITS.clear()

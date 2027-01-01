@@ -50,7 +50,7 @@ class ManualRiderInput(BaseModel):
     bike_mass_kg: float = Field(ge=4, le=30)
     position: str
     crr: float = Field(ge=0.0005, le=0.03)
-    critical_power_w: float = Field(ge=50, le=800)
+    critical_power_w: float = Field(ge=100, le=500)
     w_prime_j: float = Field(ge=1000, le=100000)
 
     @field_validator("position")

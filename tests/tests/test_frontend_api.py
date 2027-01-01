@@ -72,6 +72,40 @@ def test_non_ascii_guest_signature_is_rejected_and_session_replaces_it():
     assert replacement.split(".", 1)[0] != guest_id
 
 
+def test_new_guest_sessions_and_job_creation_are_rate_limited(monkeypatch):
+    from app.api import main as api_main
+
+    monkeypatch.setattr(api_main, "_GUEST_SESSION_LIMIT_PER_IP", 2)
+    monkeypatch.setattr(api_main, "_GUEST_JOB_LIMIT_PER_IP", 1)
+    monkeypatch.setattr(jobs._EXECUTOR, "submit", lambda *_args, **_kwargs: None)
+    api_main.reset_guest_rate_limits_for_tests()
+    jobs.reset_jobs_for_tests()
+    try:
+        first_session = TestClient(app)
+        second_session = TestClient(app)
+        third_session = TestClient(app)
+        assert first_session.get("/api/session").status_code == 200
+        assert second_session.get("/api/session").status_code == 200
+        limited_session = third_session.get("/api/session")
+        assert limited_session.status_code == 429
+        assert limited_session.headers["retry-after"] == "60"
+
+        api_main.reset_guest_rate_limits_for_tests()
+        assert first_session.post(
+            "/api/plans/jobs", json=_job_request(),
+        ).status_code == 202
+        first_session.cookies.clear()
+        first_session.get("/api/session")
+        limited_job = first_session.post(
+            "/api/plans/jobs", json=_job_request(),
+        )
+        assert limited_job.status_code == 429
+        assert limited_job.headers["retry-after"] == "60"
+    finally:
+        api_main.reset_guest_rate_limits_for_tests()
+        jobs.reset_jobs_for_tests()
+
+
 def test_real_starter_course_catalog_and_geometry_have_explicit_units():
     catalog = client.get("/api/courses/starter")
     assert catalog.status_code == 200
@@ -183,13 +217,32 @@ def test_invalid_bike_position_and_extra_fields_are_rejected():
     assert extra.status_code == 422
 
 
+@pytest.mark.parametrize("critical_power_w", [99, 501])
+def test_manual_rider_rejects_cp_outside_optimizer_support(critical_power_w):
+    response = client.post(
+        "/api/riders/manual/preview",
+        json={
+            "height_m": 1.78,
+            "weight_kg": 80,
+            "bike_type": "Road",
+            "bike_mass_kg": 8.5,
+            "position": "Hoods",
+            "crr": 0.004,
+            "critical_power_w": critical_power_w,
+            "w_prime_j": 20000,
+        },
+    )
+
+    assert response.status_code == 422
+
+
 @pytest.mark.parametrize(
     "updates",
     [
         {"height_m": 1.4, "weight_kg": 35, "bike_mass_kg": 4},
         {"height_m": 2.2, "weight_kg": 160, "bike_mass_kg": 30},
-        {"critical_power_w": 50, "w_prime_j": 1000, "crr": 0.0005},
-        {"critical_power_w": 800, "w_prime_j": 100000, "crr": 0.03},
+        {"critical_power_w": 100, "w_prime_j": 1000, "crr": 0.0005},
+        {"critical_power_w": 500, "w_prime_j": 100000, "crr": 0.03},
     ],
 )
 def test_manual_rider_bounds_are_inclusive(updates):

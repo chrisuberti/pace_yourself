@@ -742,26 +742,37 @@ class WTankCalculator:
         return CP + W_prime / (t)
 
     @staticmethod
-    def piecewise_power_duration(t, CP, W_prime, k=0.05):
+    def piecewise_power_duration(t, CP, W_prime, k=0.05, hour_power=None):
         """Piecewise power-duration model valid from seconds to 4+ hours.
 
-        For t ≤ 3600s:  P(t) = CP + W'/t       (classic CP model)
-        For t > 3600s:   P(t) = CP × (3600/t)^k (endurance decay)
+        For t \u2264 3600s:  P(t) = CP + W'/t       (classic CP model)
+        For t > 3600s:   P(t) = A \u00d7 (3600/t)^k (endurance decay)
 
         The endurance exponent *k* captures the slow decline in sustainable
         power beyond one hour due to glycogen depletion, thermal drift,
         and central fatigue.  Typical values:
-          k ≈ 0.04  (well-trained endurance athletes)
-          k ≈ 0.05  (all-rounders)
-          k ≈ 0.07  (pure sprinters / less endurance-adapted)
+          k \u2248 0.04  (well-trained endurance athletes)
+          k \u2248 0.05  (all-rounders)
+          k \u2248 0.07  (pure sprinters / less endurance-adapted)
 
-        The function is continuous at t=3600: both pieces give P=CP.
+        The long-tail anchor *A* defaults to CP (legacy behaviour: the
+        tail returns CP at exactly 3600 s).  That anchor is too high \u2014
+        CP is sustainable for only ~20\u201330 min fresh, not an hour \u2014 so
+        callers that know the rider's measured/estimated 60-minute power
+        (\u2248 FTP) should pass it as ``hour_power``; the tail then returns
+        ``hour_power`` at 3600 s and decays from there.  Passing
+        ``hour_power=None`` preserves the legacy anchor exactly, for A/B
+        golden checks.  The anchored tail steps down from the short piece
+        at 3600 s by roughly (CP + W'/3600) \u2212 hour_power; that step is
+        the correction itself, not a modelling error \u2014 the hyperbola
+        already overpredicts at 3600 s.
 
         Args:
             t: Duration in seconds (scalar or array).
             CP: Critical power in watts.
             W_prime: Anaerobic capacity (W') in joules.
             k: Endurance fatigue exponent (default 0.05).
+            hour_power: Optional 60-minute power anchor for t > 3600 s.
 
         Returns:
             Power in watts (same shape as t).
@@ -770,13 +781,15 @@ class WTankCalculator:
         scalar = t.ndim == 0
         t = np.atleast_1d(t)
 
+        anchor = CP if hour_power is None else float(hour_power)
         power = np.where(
             t <= 3600,
             CP + W_prime / np.maximum(t, 1.0),
-            CP * (3600.0 / np.maximum(t, 1.0)) ** k,
+            anchor * (3600.0 / np.maximum(t, 1.0)) ** k,
         )
 
         return float(power[0]) if scalar else power
+
 
     def _estimate_w_tank_from_curve(self):
         """Estimate W' based on the modified power-duration curve.

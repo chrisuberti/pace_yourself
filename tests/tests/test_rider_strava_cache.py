@@ -91,6 +91,7 @@ def test_forced_refresh_bypasses_cache_and_stores_hour_power(rider_db):
         30: 700.0,
         60: 500.0,
         300: 350.0,
+        600: 310.0,
         1200: 290.0,
         3600: 255.0,
     }
@@ -128,7 +129,7 @@ def test_cached_identity_and_key_pbs_render_without_api_call(rider_db):
         'lastname': 'Rider',
     }, TEST_USERS[99])
     with connect(TEST_DB_URL) as conn:
-        for duration, power in [(60, 500.0), (300, 350.0), (1200, 290.0), (3600, 255.0)]:
+        for duration, power in [(60, 500.0), (300, 350.0), (600, 310.0), (1200, 290.0), (3600, 255.0)]:
             conn.execute(
                 """INSERT INTO best_efforts
                    (rider_id, duration, power, source, refreshed_at)
@@ -154,7 +155,7 @@ def test_cached_identity_and_key_pbs_render_without_api_call(rider_db):
     assert not list(app.exception)
     assert app.session_state['rider_power_source_mode'] == 'Strava Import'
     expected_cp, expected_w_prime = rider_module.fit_power_profile({
-        60: 500.0, 300: 350.0, 1200: 290.0, 3600: 255.0,
+        60: 500.0, 300: 350.0, 600: 310.0, 1200: 290.0, 3600: 255.0,
     })
     active_rider = app.session_state['vibe_rider']
     assert active_rider['critical_power'] == round(expected_cp)
@@ -198,7 +199,7 @@ def test_cp_fit_uses_sustained_efforts_not_sprint_records():
     exceptional_cp, exceptional_w_prime = rider_module.fit_power_profile(
         exceptional_sprints)
 
-    assert modest_cp == pytest.approx(351.887, abs=0.01)
+    assert modest_cp == pytest.approx(349.083, abs=0.01)
     assert modest_cp < min(sustained.values())
     assert exceptional_cp == pytest.approx(modest_cp)
     assert exceptional_w_prime == pytest.approx(modest_w_prime)

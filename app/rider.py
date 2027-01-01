@@ -6,6 +6,7 @@ import os, sys
 import unittest
 import traceback
 import json
+import warnings
 from datetime import datetime as dt_datetime, timezone
 from dotenv import load_dotenv
 load_dotenv()
@@ -113,31 +114,47 @@ END $$;
 """
 
 
-def fit_power_profile(best_efforts):
-    """Fit CP and W' from at least two valid power-duration efforts."""
+class PowerProfile(tuple):
+    """Two-value CP/W' result with standard errors for the fitted parameters."""
+
+    def __new__(cls, critical_power, w_prime, standard_errors):
+        result = super().__new__(cls, (critical_power, w_prime))
+        result.critical_power_standard_error, result.w_prime_standard_error = standard_errors
+        return result
+
+    critical_power = property(lambda self: self[0])
+    w_prime = property(lambda self: self[1])
+
+
+def fit_power_profile(best_efforts, max_fit_duration=900, legacy_fit=False):
+    """Fit CP and W'; standard errors are None with fewer than three points."""
     efforts = {
         int(duration): float(power)
         for duration, power in (best_efforts or {}).items()
-        if duration and power and float(duration) > 0 and float(power) > 0
+        if (duration and power and np.isfinite(float(duration))
+            and np.isfinite(float(power))
+            and float(duration) > 0 and float(power) > 0)
     }
     if len(efforts) < 2:
         return None
+    calculator = WTankCalculator(
+        best_efforts=efforts, max_fit_duration=max_fit_duration,
+        legacy_fit=legacy_fit)
     sustained_efforts = {
         duration: power for duration, power in efforts.items()
         if (WTankCalculator.CP_FIT_MIN_DURATION
-            <= duration <= WTankCalculator.CP_FIT_MAX_DURATION)
+            <= duration <= calculator.max_fit_duration)
     }
     if len(sustained_efforts) < 2:
         return None
 
-    calculator = WTankCalculator(best_efforts=sustained_efforts)
     w_prime = float(calculator.calculate_w_tank())
     critical_power = float(calculator.critical_power)
     if not np.isfinite(critical_power) or not np.isfinite(w_prime):
         return None
     if critical_power <= 0 or w_prime <= 0:
         return None
-    return critical_power, w_prime
+    return PowerProfile(critical_power, w_prime, calculator.fit_standard_errors)
 
 
 def initialize_rider_database():
@@ -278,7 +295,7 @@ class Rider:
                  rider_type=None, critical_power=None, 
                  best_efforts=None, 
                  days=60, rider_id=None, force_strava_refresh=False,
-                 auth_user_id=None):
+                 auth_user_id=None, max_fit_duration=900, legacy_fit=False):
         """
         Initialize a Rider with critical power and W' (WTank) calculated from one of three methods:
         
@@ -307,6 +324,8 @@ class Rider:
             rider_id: Optional - used to cache/retrieve data from local database
             force_strava_refresh: Bypass cached efforts and fetch Strava now
             auth_user_id: Application user whose Strava token may be used
+            max_fit_duration: Upper fit bound in seconds, up to 1200 (default 900)
+            legacy_fit: Use the legacy 120–1800 second fit window
         """
         # Core physical attributes
         self.height = height
@@ -339,7 +358,7 @@ class Rider:
         # ============================================================
         if rider_type and critical_power:
             print(f"Method A: Estimating W' from rider profile ({rider_type}) and CP ({critical_power}W)")
-            self.WTank_calculator = WTankCalculator(rider_type=rider_type, critical_power=critical_power)
+            self.WTank_calculator = WTankCalculator(rider_type=rider_type, critical_power=critical_power, max_fit_duration=max_fit_duration, legacy_fit=legacy_fit)
             self.WTank = self.WTank_calculator.calculate_w_tank()
             self.critical_power = self.WTank_calculator.critical_power
             self.best_efforts = self.WTank_calculator.best_efforts  # Store the estimated best efforts
@@ -351,7 +370,7 @@ class Rider:
         if best_efforts:
             print(f"Method B: Calculating CP and W' from provided best efforts")
             self.best_efforts = best_efforts
-            self.WTank_calculator = WTankCalculator(best_efforts=best_efforts)
+            self.WTank_calculator = WTankCalculator(best_efforts=best_efforts, max_fit_duration=max_fit_duration, legacy_fit=legacy_fit)
             self.WTank = self.WTank_calculator.calculate_w_tank()
             self.critical_power = self.WTank_calculator.critical_power
             return  # Done
@@ -389,7 +408,7 @@ class Rider:
             self.load_best_efforts_from_db()
             if self.best_efforts:
                 print(f"Loaded cached best efforts, recalculating CP and W'")
-                self.WTank_calculator = WTankCalculator(best_efforts=self.best_efforts)
+                self.WTank_calculator = WTankCalculator(best_efforts=self.best_efforts, max_fit_duration=max_fit_duration, legacy_fit=legacy_fit)
                 self.WTank = self.WTank_calculator.calculate_w_tank()
                 self.critical_power = self.WTank_calculator.critical_power
                 return  # Done
@@ -410,7 +429,7 @@ class Rider:
                 self.best_efforts_source = 'strava'
                 self.strava_lookback_days = days
                 self.strava_last_synced_at = dt_datetime.now(timezone.utc).isoformat()
-                self.WTank_calculator = WTankCalculator(best_efforts=self.best_efforts)
+                self.WTank_calculator = WTankCalculator(best_efforts=self.best_efforts, max_fit_duration=max_fit_duration, legacy_fit=legacy_fit)
                 self.WTank = self.WTank_calculator.calculate_w_tank()
                 self.critical_power = self.WTank_calculator.critical_power
                 
@@ -423,6 +442,25 @@ class Rider:
         except Exception as e:
             print(f"Error fetching from Strava: {e}")
             print("Tip: Provide rider_type + critical_power, or best_efforts dict")
+
+    @property
+    def fit_standard_errors(self):
+        """Standard errors of calculator.popt, or None when not estimable.
+
+        For rider-type estimates these describe the fit to synthetic efforts,
+        not the independently supplied CP or the heuristic W' estimate.
+        """
+        if self.WTank_calculator is None:
+            return (None, None)
+        return self.WTank_calculator.fit_standard_errors
+
+    @property
+    def critical_power_standard_error(self):
+        return self.fit_standard_errors[0]
+
+    @property
+    def w_prime_standard_error(self):
+        return self.fit_standard_errors[1]
 
     def estimate_CdA(self):
         """
@@ -669,9 +707,10 @@ class Rider:
 
 class WTankCalculator:
     CP_FIT_MIN_DURATION = 120
-    CP_FIT_MAX_DURATION = 1800
+    CP_FIT_MAX_DURATION = 900
 
-    def __init__(self, rider_type=None, critical_power=None, best_efforts=None):
+    def __init__(self, rider_type=None, critical_power=None, best_efforts=None,
+                 max_fit_duration=900, legacy_fit=False):
         """
         Initialize the WTankCalculator class.
 
@@ -679,10 +718,27 @@ class WTankCalculator:
         :param critical_power: float, critical power in watts.
         :param best_efforts: dict, best power outputs for durations in seconds.
                              e.g., {60: 400, 300: 350, 600: 330, 1200: 310, 1800: 290}
+        :param max_fit_duration: inclusive upper bound in seconds, at most 1200.
+        :param legacy_fit: explicitly use the former 120–1800 second window.
         """
+        if not self.CP_FIT_MIN_DURATION < max_fit_duration <= 1200:
+            raise ValueError("max_fit_duration must be greater than 120 and at most 1200 seconds")
+        if legacy_fit and max_fit_duration != self.CP_FIT_MAX_DURATION:
+            raise ValueError("legacy_fit cannot be combined with max_fit_duration")
         self.rider_type = rider_type
         self.critical_power = critical_power
         self.best_efforts = best_efforts if best_efforts else {}
+        self.max_fit_duration = 1800 if legacy_fit else max_fit_duration
+        self.legacy_fit = legacy_fit
+        self.fit_standard_errors = (None, None)
+
+    @property
+    def critical_power_standard_error(self):
+        return self.fit_standard_errors[0]
+
+    @property
+    def w_prime_standard_error(self):
+        return self.fit_standard_errors[1]
 
     def _populate_best_efforts(self):
         """
@@ -710,6 +766,10 @@ class WTankCalculator:
             }
         else:
             raise ValueError("Invalid rider type. Choose from 'time_trialist', 'sprinter', or 'all_rounder'.")
+
+        if not self.legacy_fit:
+            # Interpolate a 15-minute synthetic profile point, not a measured effort.
+            multipliers[900] = (multipliers[600] + multipliers[1200]) / 2
 
         # Populate best efforts based on multipliers
         for duration, multiplier in multipliers.items():
@@ -781,7 +841,7 @@ class WTankCalculator:
     def _estimate_w_tank_from_curve(self):
         """Estimate W' based on the modified power-duration curve.
         
-        Fit CP+W'/t to sustained efforts from 2–30 minutes. Shorter efforts are
+        Fit CP+W'/t to sustained efforts from 2–15 minutes by default. Shorter efforts are
         dominated by neuromuscular/anaerobic power and can push the asymptote
         above observed long-duration power. Longer efforts follow the endurance
         decay model and should not influence CP/W' estimation.
@@ -789,20 +849,28 @@ class WTankCalculator:
         if not self.best_efforts:
             self._populate_best_efforts()  # Populate best efforts if not provided
 
-        durations = np.array(list(self.best_efforts.keys()))
-        powers = np.array(list(self.best_efforts.values()))
+        durations = np.array(list(self.best_efforts.keys()), dtype=float)
+        powers = np.array(list(self.best_efforts.values()), dtype=float)
 
         mask = (
-            (durations >= self.CP_FIT_MIN_DURATION)
-            & (durations <= self.CP_FIT_MAX_DURATION)
+            np.isfinite(durations)
+            & np.isfinite(powers)
+            & (powers > 0)
+            & (durations >= self.CP_FIT_MIN_DURATION)
+            & (durations <= self.max_fit_duration)
         )
         fit_durations = durations[mask]
         fit_powers = powers[mask]
 
         if len(fit_durations) < 2:
             raise ValueError(
-                "At least two best efforts between 2 and 30 minutes are "
-                "required to estimate CP and W'.")
+                f"At least two best efforts between 120 and {self.max_fit_duration} "
+                "seconds are required to estimate CP and W'.")
+
+        if np.any(fit_durations > 1200):
+            warnings.warn(
+                "CP/W' fit includes efforts longer than 20 minutes.",
+                UserWarning, stacklevel=2)
 
         cp_ceiling = np.nextafter(float(np.min(fit_powers)), 0.0)
         design = np.column_stack((
@@ -818,6 +886,13 @@ class WTankCalculator:
             raise ValueError(f"CP/W' fit failed: {result.message}")
         popt = result.x
         self.popt = popt  # Store the fitted parameters (CP, W_prime)
+        self.fit_standard_errors = (None, None)
+        if len(fit_durations) > 2 and np.linalg.matrix_rank(design) == 2:
+            residuals = fit_powers - design @ popt
+            residual_variance = float(residuals @ residuals) / (len(fit_durations) - 2)
+            inverse_design = np.linalg.pinv(design)
+            covariance = residual_variance * inverse_design @ inverse_design.T
+            self.fit_standard_errors = tuple(np.sqrt(np.diag(covariance)))
         estimated_cp, w_prime = popt
 
         # Store critical power if not provided

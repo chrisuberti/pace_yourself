@@ -4,10 +4,12 @@
 and test the guest workflow first, then add signed-in parity. Streamlit remains
 the production default until Section 5 passes and cutover is explicitly approved.
 
-Baseline checked December 31, 2026: Streamlit `master` at `4888192`; local and
-GitHub `ui/course-workspace` both at `70543fa`, which includes the reconciled
-React review work plus the final interval, mobile-map, catalog-distance, and
-guest-cookie refinements. This is a decision and execution workplan; it
+Baseline checked December 31, 2026: Streamlit `master` at `4888192` is merged
+into `ui/course-workspace` at `a86fba2`. The integration branch includes the
+reconciled React review work plus the final interval, mobile-map,
+catalog-distance, and guest-cookie refinements. The merged baseline passes 285
+Python tests, 13 frontend tests, and the production frontend build. This is a
+decision and execution workplan; it
 extends the [canonical MVP status](./STATUS_MVP.md) for the React migration.
 
 ## 1. Choose a direction
@@ -288,9 +290,11 @@ copy-paste child-session scopes.
   types, selected-segment elevation details, and final map/result boundary
   corrections are together at `70543fa`. Targeted Python/frontend checks and
   the Mercer Island guest smoke passed.
-- [ ] **Bring current `master` into the integration branch.** Sync upstream
+- [x] **Bring current `master` into the integration branch.** Synced upstream
   separately from feature work, rerun the baseline, and verify #18 reflects the
-  combined result. Do not merge #18 into `master`.
+  combined result. Current validation: 285 Python tests passed (4 skipped), 13
+  frontend tests passed, and the Vite production build passed. Do not merge #18
+  into `master`.
 
 ### Guest workflow
 

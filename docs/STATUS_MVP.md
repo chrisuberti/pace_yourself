@@ -379,8 +379,13 @@ Current official references:
 ### Platform Decision
 Keep Streamlit for the MVP. It remains the fastest way to deliver the current
 Python-heavy workflow without introducing a separate frontend and API contract.
-Re-evaluate NiceGUI, Dash, or FastAPI + React after the MVP based on observed
-UX limits, deployment needs, and whether the app becomes multi-user.
+The approved replacement direction is now the React/Vite map-first workspace,
+integrated on `ui/course-workspace` through FastAPI. The
+[Map-First Build Spec](./MAP-FIRST-SPEC.md) defines the experience; the
+[Streamlit → React Transition Checklist](./REACT_TRANSITION_CHECKLIST.md)
+defines feature parity, child PR order, and cutover acceptance. Streamlit
+remains the production fallback until that checklist's production gate is
+explicitly approved.
 
 Streamlit's constraints are understood:
 - Each interaction reruns the script from top to bottom.

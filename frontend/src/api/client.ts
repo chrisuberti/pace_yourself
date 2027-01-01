@@ -1,4 +1,5 @@
 import type {
+  CourseDetail,
   CoursePoint,
   ManualRiderInput,
   ManualRiderPreview,
@@ -142,6 +143,16 @@ export async function getStarterCourse(slug: string): Promise<StarterCourseDetai
   );
 }
 
+export async function uploadCourse(
+  name: string,
+  csv: string,
+): Promise<CourseDetail> {
+  return parseCourseDetail(await request("/api/courses/upload", {
+    method: "POST",
+    body: JSON.stringify({ name, csv }),
+  }));
+}
+
 export async function previewSegmentation(
   slug: string,
   segmentation: SegmentationInput,
@@ -150,6 +161,25 @@ export async function previewSegmentation(
     `/api/courses/starter/${encodeURIComponent(slug)}/segmentation/preview`,
     { method: "POST", body: JSON.stringify(segmentation) },
   );
+  if (!isRecord(payload)
+    || !["terrain", "equal", "clustering"].includes(String(payload.method))
+    || !Array.isArray(payload.point_segment_ids)
+    || !Array.isArray(payload.segments)
+    || !Number.isInteger(payload.segment_count)
+    || !Number.isInteger(payload.occurrence_count)) {
+    throw new ApiError("The segmentation preview is invalid.", 502);
+  }
+  return payload as unknown as SegmentationSummary;
+}
+
+export async function previewCourseSegmentation(
+  course: CourseDetail,
+  segmentation: SegmentationInput,
+): Promise<SegmentationSummary> {
+  const payload = await request("/api/courses/segmentation/preview", {
+    method: "POST",
+    body: JSON.stringify({ course, segmentation }),
+  });
   if (!isRecord(payload)
     || !["terrain", "equal", "clustering"].includes(String(payload.method))
     || !Array.isArray(payload.point_segment_ids)
@@ -201,7 +231,8 @@ function parseJob(payload: unknown): OptimizationJob {
 }
 
 export async function submitOptimization(input: {
-  course_slug: string;
+  course?: CourseDetail;
+  course_slug?: string;
   rider: ManualRiderInput;
   segmentation: SegmentationInput;
 }): Promise<OptimizationJob> {

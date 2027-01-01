@@ -12,13 +12,15 @@ from app.rider import Rider
 BikeType = Literal["Road", "TT", "Gravel", "MTB"]
 
 
-class StarterCourseSummary(BaseModel):
+class CourseSummary(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     slug: str
     name: str
     location: str
     description: str
-    distance_m: float
-    elevation_gain_m: float
+    distance_m: float = Field(gt=0, allow_inf_nan=False)
+    elevation_gain_m: float = Field(ge=0, allow_inf_nan=False)
     elevation_source: str
     source_url: str
     research_url: str
@@ -26,20 +28,54 @@ class StarterCourseSummary(BaseModel):
 
 
 class CoursePoint(BaseModel):
-    lat: float
-    lon: float
-    distance_m: float = Field(ge=0)
-    elevation_m: float
-    gradient_pct: float
+    lat: float = Field(ge=-90, le=90, allow_inf_nan=False)
+    lon: float = Field(ge=-180, le=180, allow_inf_nan=False)
+    distance_m: float = Field(ge=0, allow_inf_nan=False)
+    elevation_m: float = Field(allow_inf_nan=False)
+    gradient_pct: float = Field(allow_inf_nan=False)
 
 
-class StarterCourseDetail(StarterCourseSummary):
-    point_count: int
-    elevation_min_m: float
-    elevation_max_m: float
+class CourseDetail(CourseSummary):
+    point_count: int = Field(ge=2)
+    elevation_min_m: float = Field(allow_inf_nan=False)
+    elevation_max_m: float = Field(allow_inf_nan=False)
     is_loop: bool
-    points: list[CoursePoint]
+    points: list[CoursePoint] = Field(min_length=2, max_length=50_000)
 
+    @model_validator(mode="after")
+    def validate_geometry(self):
+        if self.point_count != len(self.points):
+            raise ValueError("Course point count does not match its geometry.")
+        if self.elevation_min_m > self.elevation_max_m:
+            raise ValueError("Course elevation minimum exceeds its maximum.")
+        distances = [point.distance_m for point in self.points]
+        if distances[0] != 0 or any(
+            current < previous
+            for previous, current in zip(distances, distances[1:])
+        ):
+            raise ValueError("Course geometry must be ordered from distance zero.")
+        if distances[-1] < 2 or abs(distances[-1] - self.distance_m) > 1:
+            raise ValueError("Course distance does not agree with its geometry.")
+        return self
+
+
+StarterCourseSummary = CourseSummary
+StarterCourseDetail = CourseDetail
+
+
+class CourseUploadInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: str = Field(min_length=1, max_length=120)
+    csv: str = Field(min_length=1, max_length=5_000_000)
+
+    @field_validator("name")
+    @classmethod
+    def normalize_name(cls, value: str) -> str:
+        normalized = value.strip()
+        if not normalized:
+            raise ValueError("Course name is required.")
+        return normalized
 
 class ManualRiderInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -120,6 +156,13 @@ class SegmentationInput(BaseModel):
         return self
 
 
+class CourseSegmentationInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    course: CourseDetail
+    segmentation: SegmentationInput = Field(default_factory=SegmentationInput)
+
+
 class SegmentSummary(BaseModel):
     sequence: int
     segment_id: int | None = None
@@ -144,9 +187,16 @@ class SegmentationSummary(BaseModel):
 class OptimizationJobInput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    course_slug: str = Field(min_length=1, max_length=120)
+    course_slug: str | None = Field(default=None, min_length=1, max_length=120)
+    course: CourseDetail | None = None
     rider: ManualRiderInput
     segmentation: SegmentationInput = Field(default_factory=SegmentationInput)
+
+    @model_validator(mode="after")
+    def validate_course_source(self):
+        if (self.course is None) == (self.course_slug is None):
+            raise ValueError("Provide exactly one course detail or starter course slug.")
+        return self
 
 
 class StrategySummary(BaseModel):
@@ -189,7 +239,7 @@ class TimeComparisonPoint(BaseModel):
 class RacePlanResult(BaseModel):
     result_id: str
     input_fingerprint: str
-    course: StarterCourseSummary
+    course: CourseSummary
     course_points: list[CoursePoint]
     rider: ManualRiderPreview
     segmentation: SegmentationSummary

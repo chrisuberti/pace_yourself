@@ -365,6 +365,39 @@ a:focus-visible,
   float: right;
 }
 
+.course-upload {
+  display: grid;
+  gap: 6px;
+  margin-top: 12px;
+  padding: 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--panel-solid) 80%, transparent);
+}
+
+.course-upload label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.course-upload input {
+  width: 100%;
+  color: var(--ink-soft);
+  font-size: 11px;
+}
+
+.course-upload small,
+.course-upload p {
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 10.5px;
+  line-height: 1.4;
+}
+
+.course-upload p[role="alert"] {
+  color: var(--verm);
+}
+
 .workflow-panel {
   position: absolute;
   z-index: 680;

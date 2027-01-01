@@ -1,9 +1,9 @@
 import { memo, useMemo } from "react";
-import type { StarterCourseDetail } from "./domain";
+import type { CourseDetail } from "./domain";
 import { compactCourseName, routePath } from "./domain";
 
 interface CourseAtlasProps {
-  courses: StarterCourseDetail[];
+  courses: CourseDetail[];
   selectedSlug: string;
   onSelect: (slug: string) => void;
   label: string;

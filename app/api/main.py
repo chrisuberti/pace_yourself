@@ -13,6 +13,8 @@ from uuid import UUID, uuid4
 from fastapi import Cookie, FastAPI, HTTPException, Request, Response, status
 
 from app.api.schemas import (
+    CourseSegmentationInput,
+    CourseUploadInput,
     ManualRiderInput,
     ManualRiderPreview,
     SessionResponse,
@@ -24,6 +26,7 @@ from app.api.schemas import (
     OptimizationJobInput,
 )
 from app.api.services import (
+    course_detail_from_csv,
     manual_rider_preview,
     starter_course_catalog,
     starter_course_detail,
@@ -50,6 +53,7 @@ if isinstance(_GUEST_SECRET, str):
 _GUEST_RATE_WINDOW_SECONDS = 60
 _GUEST_SESSION_LIMIT_PER_IP = 30
 _GUEST_JOB_LIMIT_PER_IP = 10
+_GUEST_UPLOAD_LIMIT_PER_IP = 10
 _GUEST_RATE_LIMITS: dict[tuple[str, str], deque[float]] = defaultdict(deque)
 _GUEST_RATE_LIMIT_LOCK = threading.Lock()
 
@@ -118,6 +122,29 @@ def get_starter_course(slug: str) -> StarterCourseDetail:
 
 
 @app.post(
+    "/api/courses/upload",
+    response_model=StarterCourseDetail,
+    tags=["courses"],
+)
+def upload_course(
+    request: CourseUploadInput,
+    http_request: Request,
+) -> StarterCourseDetail:
+    _enforce_guest_rate_limit(
+        http_request,
+        "upload",
+        _GUEST_UPLOAD_LIMIT_PER_IP,
+    )
+    try:
+        return course_detail_from_csv(request)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+
+
+@app.post(
     "/api/riders/manual/preview",
     response_model=ManualRiderPreview,
     tags=["rider"],
@@ -144,6 +171,23 @@ def preview_segmentation(
         ) from error
     try:
         return segmentation_preview(slug, segmentation)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
+
+
+@app.post(
+    "/api/courses/segmentation/preview",
+    response_model=SegmentationSummary,
+    tags=["courses"],
+)
+def preview_course_segmentation(
+    request: CourseSegmentationInput,
+) -> SegmentationSummary:
+    try:
+        return segmentation_preview(request.course, request.segmentation)
     except ValueError as error:
         raise HTTPException(
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,

@@ -9,11 +9,13 @@ import {
   getSession,
   getStarterCourse,
   getStarterCourses,
+  previewCourseSegmentation,
   previewManualRider,
-  previewSegmentation,
   submitOptimization,
+  uploadCourse,
 } from "./api/client";
 import type {
+  CourseDetail,
   ManualRiderInput,
   ManualRiderPreview,
   OptimizationJob,
@@ -21,7 +23,6 @@ import type {
   SegmentationInput,
   SegmentationSummary,
   SessionResponse,
-  StarterCourseDetail,
 } from "./domain";
 import {
   DEFAULT_RIDER,
@@ -38,7 +39,7 @@ const STEPS = ["Course", "Segmentation", "Rider", "Plan"];
 
 interface LoadedWorkspace {
   session: SessionResponse;
-  courses: StarterCourseDetail[];
+  courses: CourseDetail[];
 }
 
 function errorMessage(error: unknown): string {
@@ -63,6 +64,8 @@ export default function App() {
     "segmentation" | "rider" | "optimization" | null
   >(null);
   const [workflowError, setWorkflowError] = useState<string | null>(null);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loadAttempt, setLoadAttempt] = useState(0);
   const workflowGeneration = useRef(0);
@@ -120,6 +123,7 @@ export default function App() {
     setBusy(null);
     setResult(null);
     setWorkflowError(null);
+    setUploadError(null);
   }, [workspace]);
 
   useEffect(() => {
@@ -180,7 +184,7 @@ export default function App() {
     setBusy("segmentation");
     setWorkflowError(null);
     try {
-      const next = await previewSegmentation(selectedCourse.slug, input);
+      const next = await previewCourseSegmentation(selectedCourse, input);
       if (generation !== workflowGeneration.current) return;
       setSegmentation({ ...input });
       setSegmentationSummary(next);
@@ -239,7 +243,7 @@ export default function App() {
         w_prime_j: rider.w_prime_j,
       };
       const next = await submitOptimization({
-        course_slug: selectedCourse.slug,
+        course: selectedCourse,
         rider: riderInput,
         segmentation,
       });
@@ -259,6 +263,41 @@ export default function App() {
       if (generation !== workflowGeneration.current) return;
       setBusy(null);
       setWorkflowError(errorMessage(optimizationError));
+    }
+  };
+
+  const handleCourseUpload = async (
+    file: File | undefined,
+    input: HTMLInputElement,
+  ) => {
+    if (!file) return;
+    setUploadError(null);
+    if (file.size > 5_000_000) {
+      setUploadError("CSV file is too large. Choose a file under 5 MB.");
+      input.value = "";
+      return;
+    }
+    setUploading(true);
+    try {
+      const name = file.name.replace(/\.csv$/i, "").trim() || "Uploaded course";
+      const nextCourse = await uploadCourse(name, await file.text());
+      workflowGeneration.current += 1;
+      setWorkspace((current) => current
+        ? { ...current, courses: [...current.courses, nextCourse] }
+        : current);
+      setSelectedSlug(nextCourse.slug);
+      setSelectedPointIndex(nearestPointIndex(nextCourse.points, 0.35));
+      setActiveStep(0);
+      setSegmentationSummary(null);
+      setJob(null);
+      setBusy(null);
+      setResult(null);
+      setWorkflowError(null);
+    } catch (uploadFailure) {
+      setUploadError(errorMessage(uploadFailure));
+    } finally {
+      setUploading(false);
+      input.value = "";
     }
   };
 
@@ -364,6 +403,24 @@ export default function App() {
           <button className="course-continue" type="button" onClick={() => navigate(1)}>
             Segment this course <span aria-hidden="true">→</span>
           </button>
+          <div className="course-upload">
+            <label htmlFor="course-csv-upload">Upload a course CSV</label>
+            <input
+              id="course-csv-upload"
+              type="file"
+              accept=".csv,text/csv"
+              disabled={uploading}
+              onChange={(event) => {
+                void handleCourseUpload(
+                  event.currentTarget.files?.[0],
+                  event.currentTarget,
+                );
+              }}
+            />
+            {uploading && <p role="status">Validating course CSV…</p>}
+            {uploadError && <p role="alert">{uploadError}</p>}
+            <small>Session-only · no account or database required.</small>
+          </div>
           <div className="atlas-heading">
             <span>{atlasLabel}</span>
             <small>Choose a route</small>

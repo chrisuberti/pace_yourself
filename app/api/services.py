@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from io import StringIO
 import math
 from uuid import uuid4
 
@@ -10,10 +11,11 @@ import pandas as pd
 
 from app.course import classify_gradient_band, BAND_LABELS
 from app.api.schemas import (
+    CourseDetail,
+    CourseSummary,
+    CourseUploadInput,
     ManualRiderInput,
     ManualRiderPreview,
-    StarterCourseDetail,
-    StarterCourseSummary,
     OptimizationJobInput,
     RacePlanResult,
     ResultMoment,
@@ -37,21 +39,21 @@ from app.starter_courses import (
 )
 
 
-def starter_course_catalog() -> list[StarterCourseSummary]:
+def starter_course_catalog() -> list[CourseSummary]:
     return [
-        _starter_course_summary(starter_course_detail(starter.slug))
+        _course_summary(starter_course_detail(starter.slug))
         for starter in STARTER_COURSES
     ]
 
 
-def _starter_course_summary(detail: StarterCourseDetail) -> StarterCourseSummary:
-    return StarterCourseSummary.model_validate(
-        detail.model_dump(include=set(StarterCourseSummary.model_fields)),
+def _course_summary(detail: CourseDetail) -> CourseSummary:
+    return CourseSummary.model_validate(
+        detail.model_dump(include=set(CourseSummary.model_fields)),
     )
 
 
 @lru_cache(maxsize=len(STARTER_COURSES))
-def starter_course_detail(slug: str) -> StarterCourseDetail:
+def starter_course_detail(slug: str) -> CourseDetail:
     starter = get_starter_course(slug)
     course = Course(build_starter_course_frame(slug))
     frame = course.df
@@ -62,34 +64,129 @@ def starter_course_detail(slug: str) -> StarterCourseDetail:
     if points.isna().any().any():
         raise RuntimeError(f"Processed starter course {slug} contains non-finite values.")
 
-    first = points.iloc[0]
-    last = points.iloc[-1]
-    start_to_finish_m = _gps_distance_m(
-        float(first['lat']), float(first['lon']),
-        float(last['lat']), float(last['lon']),
-    )
-    return StarterCourseDetail(
+    return _course_detail(
+        course,
         slug=starter.slug,
         name=starter.name,
         location=starter.location,
         description=starter.description,
-        distance_m=float(last['cumulative_distance']),
-        elevation_gain_m=starter.elevation_gain_m,
         elevation_source=starter.elevation_source,
         source_url=starter.segment_url,
         research_url=starter.research_url,
         is_virtual=starter.is_virtual,
+        elevation_gain_m=starter.elevation_gain_m,
+    )
+
+
+def course_detail_from_csv(upload: CourseUploadInput) -> CourseDetail:
+    if len(upload.csv.encode("utf-8")) > 5_000_000:
+        raise ValueError("CSV file is too large. Choose a file under 5 MB.")
+    try:
+        frame = pd.read_csv(StringIO(upload.csv))
+    except (pd.errors.EmptyDataError, pd.errors.ParserError, UnicodeError) as error:
+        raise ValueError(
+            "Could not read this CSV. Check that it is a valid comma-separated file."
+        ) from error
+    frame.columns = [str(column).strip().lower() for column in frame.columns]
+    if frame.columns.duplicated().any():
+        raise ValueError("CSV column names must be unique.")
+    frame = frame.rename(columns={
+        "latitude": "lat",
+        "longitude": "lon",
+        "ele": "altitude",
+        "elevation": "altitude",
+    })
+    required = {"lat", "lon", "altitude"}
+    if not required.issubset(frame.columns):
+        raise ValueError(
+            "CSV must include latitude and longitude columns (`lat`, `lon`) "
+            "and an elevation column (`altitude` or `ele`)."
+        )
+    if len(frame) < 2:
+        raise ValueError("CSV must contain at least two course points.")
+    if len(frame) > 50_000:
+        raise ValueError("CSV has too many points. Limit the route to 50,000 rows.")
+
+    frame = frame.loc[:, ["lat", "lon", "altitude"]].copy()
+    for column in ("lat", "lon", "altitude"):
+        frame[column] = pd.to_numeric(frame[column], errors="coerce")
+    values = frame.to_numpy(dtype=float)
+    if not np.isfinite(values).all():
+        raise ValueError(
+            "CSV latitude, longitude, and elevation values must all be numeric."
+        )
+    if (
+        not frame["lat"].between(-90, 90).all()
+        or not frame["lon"].between(-180, 180).all()
+    ):
+        raise ValueError("CSV latitude must be -90 to 90 and longitude -180 to 180.")
+    try:
+        course = Course(frame)
+    except (IndexError, KeyError, TypeError, ValueError) as error:
+        raise ValueError(f"Could not process this course CSV: {error}") from error
+    slug = f"upload-{uuid4().hex}"
+    return _course_detail(
+        course,
+        slug=slug,
+        name=upload.name,
+        location="Guest upload",
+        description="Session-only course imported from CSV.",
+        elevation_source="uploaded CSV",
+        source_url="",
+        research_url="",
+        is_virtual=False,
+    )
+
+
+def _course_detail(
+    course: Course,
+    *,
+    slug: str,
+    name: str,
+    location: str,
+    description: str,
+    elevation_source: str,
+    source_url: str,
+    research_url: str,
+    is_virtual: bool,
+    elevation_gain_m: float | None = None,
+) -> CourseDetail:
+    points = course.df.loc[
+        :, ["lat", "lon", "cumulative_distance", "altitude", "gradient"]
+    ].replace([np.inf, -np.inf], np.nan)
+    if points.isna().any().any():
+        raise ValueError("Course geometry contains non-finite values.")
+    first = points.iloc[0]
+    last = points.iloc[-1]
+    start_to_finish_m = _gps_distance_m(
+        float(first["lat"]), float(first["lon"]),
+        float(last["lat"]), float(last["lon"]),
+    )
+    return CourseDetail(
+        slug=slug,
+        name=name,
+        location=location,
+        description=description,
+        distance_m=float(last["cumulative_distance"]),
+        elevation_gain_m=(
+            float(course.df["height_gain"].sum())
+            if elevation_gain_m is None else elevation_gain_m
+        ),
+        elevation_source=elevation_source,
+        source_url=source_url,
+        research_url=research_url,
+        is_virtual=is_virtual,
         point_count=len(points),
-        elevation_min_m=float(points['altitude'].min()),
-        elevation_max_m=float(points['altitude'].max()),
+        elevation_min_m=float(points["altitude"].min()),
+        elevation_max_m=float(points["altitude"].max()),
         is_loop=start_to_finish_m < 75,
         points=[
             {
-                'lat': float(row.lat),
-                'lon': float(row.lon),
-                'distance_m': float(row.cumulative_distance),
-                'elevation_m': float(row.altitude),
-                'gradient_pct': float(row.gradient),
+                "lat": float(row.lat),
+                "lon": float(row.lon),
+                "distance_m": float(row.cumulative_distance),
+                "elevation_m": float(row.altitude),
+                "gradient_pct": float(row.gradient),
             }
             for row in points.itertuples(index=False)
         ],
@@ -109,9 +206,9 @@ def manual_rider_preview(rider: ManualRiderInput) -> ManualRiderPreview:
 
 
 def segmentation_preview(
-    slug: str, segmentation: SegmentationInput,
+    course_source: str | CourseDetail, segmentation: SegmentationInput,
 ) -> SegmentationSummary:
-    course, method = _build_segmented_course(slug, segmentation)
+    course, method = _build_segmented_course(course_source, segmentation)
     return _serialize_segmentation(course, method, segmentation)
 
 
@@ -119,7 +216,12 @@ def run_optimization(
     request: OptimizationJobInput,
     update_stage,
 ) -> RacePlanResult:
-    course, method = _build_segmented_course(request.course_slug, request.segmentation)
+    course_source: str | CourseDetail = (
+        request.course
+        if request.course is not None
+        else request.course_slug
+    )
+    course, method = _build_segmented_course(course_source, request.segmentation)
     segmentation = _serialize_segmentation(course, method, request.segmentation)
     rider = manual_rider_preview(request.rider)
     update_stage("optimizing constant power")
@@ -172,11 +274,15 @@ def run_optimization(
     comparison, headline = _comparison(
         recommended, constant_time, variable_time, constant_power, moments,
     )
-    detail = starter_course_detail(request.course_slug)
+    detail = (
+        request.course
+        if request.course is not None
+        else starter_course_detail(request.course_slug)
+    )
     return RacePlanResult(
         result_id=result_id,
         input_fingerprint="supplied-by-job",
-        course=_starter_course_summary(detail),
+        course=_course_summary(detail),
         course_points=detail.points,
         rider=rider,
         segmentation=segmentation,
@@ -198,10 +304,20 @@ def run_optimization(
 
 
 def _build_segmented_course(
-    slug: str, segmentation: SegmentationInput,
+    course_source: str | CourseDetail, segmentation: SegmentationInput,
 ) -> tuple[Course, str]:
-    get_starter_course(slug)
-    course = Course(build_starter_course_frame(slug))
+    if isinstance(course_source, str):
+        get_starter_course(course_source)
+        course = Course(build_starter_course_frame(course_source))
+    else:
+        course = Course(pd.DataFrame([
+            {
+                "lat": point.lat,
+                "lon": point.lon,
+                "altitude": point.elevation_m,
+            }
+            for point in course_source.points
+        ]))
     if segmentation.method == "terrain":
         course.gradient_band_segmentation(
             flat_threshold=segmentation.flat_threshold,

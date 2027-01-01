@@ -6,7 +6,7 @@ export interface CoursePoint {
   gradient_pct: number;
 }
 
-export interface StarterCourseSummary {
+export interface CourseSummary {
   slug: string;
   name: string;
   location: string;
@@ -19,13 +19,16 @@ export interface StarterCourseSummary {
   is_virtual: boolean;
 }
 
-export interface StarterCourseDetail extends StarterCourseSummary {
+export interface CourseDetail extends CourseSummary {
   point_count: number;
   elevation_min_m: number;
   elevation_max_m: number;
   is_loop: boolean;
   points: CoursePoint[];
 }
+
+export type StarterCourseSummary = CourseSummary;
+export type StarterCourseDetail = CourseDetail;
 
 export interface SessionResponse {
   authenticated: boolean;
@@ -138,7 +141,7 @@ export interface TimeComparisonPoint {
 export interface RacePlanResult {
   result_id: string;
   input_fingerprint: string;
-  course: StarterCourseSummary;
+  course: CourseSummary;
   course_points: CoursePoint[];
   rider: ManualRiderPreview;
   segmentation: SegmentationSummary;

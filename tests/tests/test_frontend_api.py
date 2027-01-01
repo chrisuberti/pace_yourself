@@ -1,4 +1,5 @@
 """Typed course, job, and manual-rider boundary for the custom React frontend."""
+from pathlib import Path
 import time
 
 import pytest
@@ -145,6 +146,102 @@ def test_unknown_course_is_not_replaced_with_synthetic_data():
     response = client.get("/api/courses/starter/not-a-course")
     assert response.status_code == 404
     assert response.json() == {"detail": "Starter course not found."}
+
+
+def test_guest_csv_upload_segments_and_optimizes_without_persistence():
+    jobs.reset_jobs_for_tests()
+    csv = (Path(__file__).parents[1] / "fixtures" / "guest_course.csv").read_text()
+    try:
+        with TestClient(app) as guest:
+            guest.get("/api/session")
+            uploaded = guest.post(
+                "/api/courses/upload",
+                json={"name": "Synthetic Ridge", "csv": csv},
+            )
+            assert uploaded.status_code == 200
+            course = uploaded.json()
+            assert course["slug"].startswith("upload-")
+            assert course["name"] == "Synthetic Ridge"
+            assert course["elevation_source"] == "uploaded CSV"
+            assert course["point_count"] == 13
+            assert course["distance_m"] > 1_000
+
+            segmentation = {
+                "method": "equal",
+                "n_segments": 3,
+            }
+            preview = guest.post(
+                "/api/courses/segmentation/preview",
+                json={"course": course, "segmentation": segmentation},
+            )
+            assert preview.status_code == 200
+            assert preview.json()["segment_count"] == 3
+
+            request = _job_request()
+            request.pop("course_slug")
+            request["course"] = course
+            request["segmentation"] = segmentation
+            submitted = guest.post("/api/plans/jobs", json=request)
+            assert submitted.status_code == 202
+            job_id = submitted.json()["job_id"]
+            for _ in range(100):
+                completed = guest.get(f"/api/plans/jobs/{job_id}")
+                if completed.json()["status"] in ("succeeded", "failed"):
+                    break
+                time.sleep(0.05)
+            assert completed.json()["status"] == "succeeded", completed.json()["error"]
+            assert completed.json()["result"]["course"]["slug"] == course["slug"]
+            assert completed.json()["result"]["course_points"] == course["points"]
+    finally:
+        jobs.reset_jobs_for_tests()
+
+
+def test_invalid_guest_csv_returns_actionable_error_without_replacing_starter():
+    with TestClient(app) as guest:
+        guest.get("/api/session")
+        response = guest.post(
+            "/api/courses/upload",
+            json={
+                "name": "Broken course",
+                "csv": "lat,lon\n47.0,-122.0\n47.1,-122.1\n",
+            },
+        )
+        assert response.status_code == 422
+        assert "elevation column" in response.json()["detail"]
+
+        current_course = guest.get(
+            "/api/courses/starter/mercer-island-loop-ccw"
+        )
+        assert current_course.status_code == 200
+        assert current_course.json()["slug"] == "mercer-island-loop-ccw"
+
+
+def test_mercer_island_starter_reaches_playbook_through_generic_course_contract():
+    jobs.reset_jobs_for_tests()
+    try:
+        with TestClient(app) as guest:
+            guest.get("/api/session")
+            course = guest.get(
+                "/api/courses/starter/mercer-island-loop-ccw"
+            ).json()
+            request = _job_request()
+            request.pop("course_slug")
+            request["course"] = course
+            submitted = guest.post("/api/plans/jobs", json=request)
+            assert submitted.status_code == 202
+            job_id = submitted.json()["job_id"]
+            for _ in range(100):
+                completed = guest.get(f"/api/plans/jobs/{job_id}")
+                if completed.json()["status"] in ("succeeded", "failed"):
+                    break
+                time.sleep(0.05)
+            assert completed.json()["status"] == "succeeded", completed.json()["error"]
+            result = completed.json()["result"]
+            assert result["course"]["slug"] == "mercer-island-loop-ccw"
+            assert result["recommended_points"]
+            assert result["moments"]
+    finally:
+        jobs.reset_jobs_for_tests()
 
 
 def test_manual_rider_preview_uses_domain_cda_defaults_and_body_mass_wkg():

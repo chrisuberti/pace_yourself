@@ -1,5 +1,10 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { ApiError, parseCourseDetail, previewSegmentation } from "./client";
+import {
+  ApiError,
+  parseCourseDetail,
+  previewSegmentation,
+  uploadCourse,
+} from "./client";
 
 const point = {
   lat: 47.58,
@@ -90,5 +95,50 @@ describe("course response parsing", () => {
     })).rejects.toThrow(
       "Steep threshold must exceed the flat threshold. Gradient and bearing weights must sum to 1.",
     );
+  });
+
+  it("uploads a course and validates the returned geometry", async () => {
+    const course = {
+      ...summary,
+      slug: "upload-synthetic",
+      point_count: 2,
+      elevation_min_m: 22,
+      elevation_max_m: 23,
+      is_loop: false,
+      points: [point, { ...point, distance_m: 100, elevation_m: 23 }],
+    };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(
+      JSON.stringify(course),
+      { status: 200, headers: { "Content-Type": "application/json" } },
+    ));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await expect(uploadCourse("Synthetic course", "lat,lon,ele\n..."))
+      .resolves.toMatchObject({ slug: "upload-synthetic" });
+    expect(fetchMock).toHaveBeenCalledWith(
+      "/api/courses/upload",
+      expect.objectContaining({
+        method: "POST",
+        credentials: "same-origin",
+        body: JSON.stringify({
+          name: "Synthetic course",
+          csv: "lat,lon,ele\n...",
+        }),
+      }),
+    );
+  });
+
+  it("surfaces actionable CSV validation feedback to the upload form", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response(
+      JSON.stringify({
+        detail: "CSV must include latitude and longitude columns (`lat`, `lon`) and an elevation column (`altitude` or `ele`).",
+      }),
+      { status: 422, headers: { "Content-Type": "application/json" } },
+    )));
+
+    await expect(uploadCourse("Broken course", "not a course"))
+      .rejects.toThrow(
+        "CSV must include latitude and longitude columns (`lat`, `lon`) and an elevation column (`altitude` or `ele`).",
+      );
   });
 });

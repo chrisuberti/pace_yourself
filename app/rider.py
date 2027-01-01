@@ -131,7 +131,9 @@ def fit_power_profile(best_efforts, max_fit_duration=900, legacy_fit=False):
     efforts = {
         int(duration): float(power)
         for duration, power in (best_efforts or {}).items()
-        if duration and power and float(duration) > 0 and float(power) > 0
+        if (duration and power and np.isfinite(float(duration))
+            and np.isfinite(float(power))
+            and float(duration) > 0 and float(power) > 0)
     }
     if len(efforts) < 2:
         return None
@@ -847,11 +849,14 @@ class WTankCalculator:
         if not self.best_efforts:
             self._populate_best_efforts()  # Populate best efforts if not provided
 
-        durations = np.array(list(self.best_efforts.keys()))
-        powers = np.array(list(self.best_efforts.values()))
+        durations = np.array(list(self.best_efforts.keys()), dtype=float)
+        powers = np.array(list(self.best_efforts.values()), dtype=float)
 
         mask = (
-            (durations >= self.CP_FIT_MIN_DURATION)
+            np.isfinite(durations)
+            & np.isfinite(powers)
+            & (powers > 0)
+            & (durations >= self.CP_FIT_MIN_DURATION)
             & (durations <= self.max_fit_duration)
         )
         fit_durations = durations[mask]

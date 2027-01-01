@@ -42,6 +42,15 @@ def test_two_point_fit_uncertainty_is_unavailable():
     assert profile.w_prime_standard_error is None
 
 
+def test_nonfinite_efforts_do_not_enter_the_fit():
+    efforts = {120: float("inf"), 180: float("nan"), 300: 320, 600: 285}
+    assert fit_power_profile(efforts) == pytest.approx((250, 21000))
+    calculator = WTankCalculator(best_efforts=efforts)
+    assert calculator.calculate_w_tank() == pytest.approx(21000)
+    assert calculator.critical_power == pytest.approx(250)
+    assert fit_power_profile({120: float("inf"), 300: 320}) is None
+
+
 @pytest.mark.parametrize("rider_type", ["time_trialist", "sprinter", "all_rounder"])
 def test_profile_estimate_reports_synthetic_fit_uncertainty(rider_type):
     rider = Rider(height=1.75, weight=70, rider_type=rider_type, critical_power=250)

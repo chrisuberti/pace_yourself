@@ -2,7 +2,7 @@
 
 Cycling performance optimization with Streamlit, Strava integration, and physics-based pacing simulation.
 
-## Current Runtime (Canonical)
+## Current Runtime (Canonical fallback)
 - Entry point: `main.py`
 - App shell: `pages_vibe/01_Race_Lab.py`
 - Active tabs:
@@ -12,6 +12,42 @@ Cycling performance optimization with Streamlit, Strava integration, and physics
   - `pages_vibe/tabs/tab_optimization.py`
 
 Legacy files under `archive/` are reference-only and are being deprecated in staged cleanup sprints.
+
+The production React/Vite course workspace is being delivered in parallel and
+is backed by `app/api/`. Streamlit remains the fallback until the frontend
+reaches feature parity.
+
+The approved map-first direction and transition plan are documented in:
+- [Map-First Build Spec](docs/MAP-FIRST-SPEC.md)
+- [Streamlit → React Transition Checklist](docs/REACT_TRANSITION_CHECKLIST.md)
+
+Child implementation branches target `ui/course-workspace`; the combined
+cutover remains tracked separately until the acceptance checklist is complete.
+
+## Course Workspace Frontend
+The course workspace provides the live course map, guest starter-course
+atlas, synchronized elevation probe, all three segmentation methods, manual
+rider setup, real optimization, grouped category targets, result charts, and CSV
+export. It uses real starter-course geometry from the FastAPI service; no Strava
+data is required for the guest workflow. Course distances and chart axes use
+the same processed geometry. On narrow screens, the segmentation, rider, and
+plan controls appear below the map so the route remains visible.
+
+Run the API and frontend in separate terminals:
+```bash
+.venv/bin/python -m uvicorn app.api.main:app --reload
+cd frontend
+npm ci
+npm run dev
+```
+
+Vite proxies `/api` to `http://127.0.0.1:8000`. The frontend requires Node
+22.12 or newer. Validate it with:
+```bash
+cd frontend
+npm test
+npm run build
+```
 
 ## MVP Scope (3-4 Weeks)
 - Course load/import and segmentation
@@ -54,9 +90,11 @@ header; privacy and destructive account actions live in the page footer.
    ROUTE_PATH=data/sample_routes
    DATABASE_URL=postgresql://pace:pace@localhost:5432/pace_yourself
    TOKEN_ENCRYPTION_KEY=your_fernet_key
+   GUEST_SESSION_SECRET=your_random_server_secret
    STRAVA_CLIENT_ID=your_client_id
    STRAVA_CLIENT_SECRET=your_client_secret
    STRAVA_REDIRECT_URI=http://localhost:8501
+   GUEST_SESSION_SECRET=replace_with_a_random_server_secret
    ```
    Generate `TOKEN_ENCRYPTION_KEY` with
    `.venv/bin/python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
@@ -116,4 +154,5 @@ See `docs/STATUS_MVP.md` for status.
 
 ## Notes
 - Notebooks in `notebooks/` are retained for experimentation/validation.
-- Production behavior should live in `app/` and `pages_vibe/`.
+- Domain behavior lives in `app/` and is shared by the Streamlit fallback and
+  the FastAPI/React line.

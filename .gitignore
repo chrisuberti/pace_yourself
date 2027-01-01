@@ -1,4 +1,8 @@
 .streamlit/secrets.toml
+node_modules/
+*.tsbuildinfo
+/frontend/test-results/
+/frontend/playwright-report/
 
 # macOS
 .DS_Store
@@ -21,6 +25,8 @@ scripts/
 /tests/debug/trace_cluster_pacing.py
 docs/*
 !docs/ARCHITECTURE.md
+!docs/MAP-FIRST-SPEC.md
+!docs/REACT_TRANSITION_CHECKLIST.md
 !docs/STATUS_MVP.md
 !docs/agent-notes/
 docs/agent-notes/*

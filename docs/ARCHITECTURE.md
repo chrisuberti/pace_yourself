@@ -6,6 +6,13 @@ domain logic. Streamlit is the production fallback; the React/Vite course
 workspace is being delivered incrementally over the FastAPI boundary in
 `app/api/`.
 
+The approved interaction direction is the
+[Map-First Build Spec](./MAP-FIRST-SPEC.md). Implementation order, child PR
+ownership, and production acceptance are tracked in the
+[Streamlit → React Transition Checklist](./REACT_TRANSITION_CHECKLIST.md).
+`ui/course-workspace` is the coordinator/integration branch; Streamlit remains
+deployable until the explicit cutover gate is approved.
+
 ## Runtime Flow
 1. main.py starts the app and routes to Race Lab.
 2. pages_vibe/01_Race_Lab.py initializes session state, authentication, the

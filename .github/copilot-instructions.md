@@ -7,11 +7,24 @@
 - When installing packages, use the venv's pip: `.venv/bin/pip`
 
 ## Project Overview
-- This is a cycling performance optimization application using Streamlit
+- This is a cycling performance optimization application. Streamlit is the
+  production fallback; the map-first React/Vite course workspace is being
+  integrated through FastAPI on `ui/course-workspace`.
 - The project uses Strava API for activity data integration
 - Persistence: PostgreSQL for auth, rider, course, segmentation, and result stores. Rider/result ownership, explicit shared/private course policy, and SQLite backfill validation remain deployment gates.
 - Entry point: `main.py` (run with `streamlit run main.py`)
 - Development target: pages_vibe runtime path (legacy paths are reference-only)
+
+## React Map-First Transition
+- `frontend/` is the React course workspace and `app/api/` is its HTTP boundary
+  to the shared Python domain code.
+- `docs/MAP-FIRST-SPEC.md` is the approved map-first behavior/design source.
+- `docs/REACT_TRANSITION_CHECKLIST.md` is the implementation, PR, acceptance,
+  and cutover workplan. Child PRs target `ui/course-workspace`; production cutover
+  remains a separate explicit decision.
+- Preserve the existing React segmentation controls and Playbook output unless
+  the transition checklist says otherwise. Do not port Streamlit orchestration
+  or replace the shared optimizer with frontend physics.
 
 ## Architecture & Key Modules
 - **`app/optimization.py`** - `CourseOptimizer` class: race simulation, constant power optimization, pacing analysis
@@ -78,6 +91,8 @@
 - Use the notebooks in `notebooks/` for experimentation and validation only — production code lives in `app/` and `pages_vibe/`
 - Operational status source: `docs/STATUS_MVP.md`
 - Condensed architecture source: `docs/ARCHITECTURE.md`
+- Map-first design source: `docs/MAP-FIRST-SPEC.md`
+- React transition workplan: `docs/REACT_TRANSITION_CHECKLIST.md`
 - Long-range strategy source: `PROJECT_ROADMAP.md`
 
 ## Documentation Consolidation Rules
@@ -86,6 +101,8 @@
   - `README.md`
   - `docs/STATUS_MVP.md`
   - `docs/ARCHITECTURE.md`
+  - `docs/MAP-FIRST-SPEC.md`
+  - `docs/REACT_TRANSITION_CHECKLIST.md`
   - `PROJECT_ROADMAP.md`
   - `.github/copilot-instructions.md`
 - `docs/STATUS_MVP.md` is the master operational workplan; do not create

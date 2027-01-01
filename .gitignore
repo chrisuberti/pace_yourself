@@ -25,6 +25,8 @@ scripts/
 /tests/debug/trace_cluster_pacing.py
 docs/*
 !docs/ARCHITECTURE.md
+!docs/MAP-FIRST-SPEC.md
+!docs/REACT_TRANSITION_CHECKLIST.md
 !docs/STATUS_MVP.md
 notes/
 *.ps1

@@ -17,6 +17,13 @@ The production React/Vite course workspace is being delivered in parallel and
 is backed by `app/api/`. Streamlit remains the fallback until the frontend
 reaches feature parity.
 
+The approved map-first direction and transition plan are documented in:
+- [Map-First Build Spec](docs/MAP-FIRST-SPEC.md)
+- [Streamlit → React Transition Checklist](docs/REACT_TRANSITION_CHECKLIST.md)
+
+Child implementation branches target `ui/course-workspace`; the combined
+cutover remains tracked separately until the acceptance checklist is complete.
+
 ## Course Workspace Frontend
 The course workspace provides the live course map, guest starter-course
 atlas, synchronized elevation probe, all three segmentation methods, manual

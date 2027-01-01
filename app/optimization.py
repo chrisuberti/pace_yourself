@@ -79,7 +79,10 @@ class CourseOptimizer:
                  mass: float = 75.0, cda: float = 0.3,
                  crr: float = 0.005, rotational_mass: float = 1.5,
                  integration_time_step: float = 0.25,
-                 max_drive_force: float = 400.0):
+                 max_drive_force: float = 400.0,
+                 sixty_min_power: float = None,
+                 long_anchor_fraction: float = 0.95,
+                 legacy_power_duration_anchor: bool = False):
         """
         Initialize course optimizer with rider parameters.
         
@@ -95,6 +98,17 @@ class CourseOptimizer:
             rotational_mass: Equivalent wheel mass used only during acceleration.
             integration_time_step: Maximum dynamic integration step (seconds).
             max_drive_force: Low-speed forward-traction limit (newtons).
+            sixty_min_power: Rider's measured/estimated 60-minute power
+                (W, \u2248 FTP). Anchors the >1 h power-duration tail
+                (Slice 1, issue #24). If None, the anchor is estimated as
+                ``long_anchor_fraction \u00d7 CP`` \u2014 a heuristic estimate,
+                not a measurement; supply a measured value when known.
+            long_anchor_fraction: Fraction of CP used to estimate the
+                60-minute anchor when ``sixty_min_power`` is not given.
+                Default 0.95.
+            legacy_power_duration_anchor: If True, reproduce the pre-Slice-1
+                behaviour exactly (long tail anchored at CP at 3600 s) for
+                A/B golden checks.
         """
         self.critical_power = critical_power
         self.w_prime = w_prime
@@ -111,6 +125,13 @@ class CourseOptimizer:
         self.rotational_mass = rotational_mass
         self.integration_time_step = integration_time_step
         self.max_drive_force = max_drive_force
+        if sixty_min_power is not None and sixty_min_power <= 0:
+            raise ValueError("sixty_min_power must be positive")
+        if not 0 < long_anchor_fraction <= 1.0:
+            raise ValueError("long_anchor_fraction must be in (0, 1]")
+        self.sixty_min_power = sixty_min_power
+        self.long_anchor_fraction = long_anchor_fraction
+        self.legacy_power_duration_anchor = legacy_power_duration_anchor
 
     def _speed_for_power(self, power: float, gradient: float,
                          wind: float = 0, altitude: float = 0,
@@ -146,18 +167,89 @@ class CourseOptimizer:
             recovery_time=duration,
         )
 
-    def max_sustainable_power_for_duration(self, duration_seconds: float) -> float:
-        """Return the maximum sustainable average power for a given duration.
-        
-        Uses the piecewise model:
-          t ≤ 3600s: P = CP + W'/t
-          t > 3600s: P = CP × (3600/t)^k
-        
-        This is the power ceiling — the rider cannot average more than this
-        over the given duration without exhausting physiological reserves.
+    def power_duration_anchor(self) -> float:
+        """Return the 60-minute anchor (W) for the >1 h power-duration tail.
+
+        Legacy mode anchors at CP (pre-Slice-1 behaviour).  Otherwise the
+        anchor is the rider's ``sixty_min_power`` when supplied, else the
+        heuristic estimate ``long_anchor_fraction \u00d7 CP``.
         """
+        if self.legacy_power_duration_anchor:
+            return float(self.critical_power)
+        if self.sixty_min_power is not None:
+            return float(self.sixty_min_power)
+        return float(self.critical_power * self.long_anchor_fraction)
+
+    def max_sustainable_power_for_duration(self, duration_seconds: float,
+                                           legacy_anchor: bool = None) -> float:
+        """Return the maximum sustainable average power for a given duration.
+
+        Uses the piecewise model:
+          t \u2264 3600s: P = CP + W'/t
+          t > 3600s: P = A \u00d7 (3600/t)^k, with A the 60-minute anchor
+          (see ``power_duration_anchor``; legacy mode anchors A at CP).
+
+        This is the power ceiling \u2014 the rider cannot average more than
+        this over the given duration without exhausting physiological
+        reserves.  ``legacy_anchor=True`` forces the pre-Slice-1 CP anchor
+        for a single call (A/B golden checks); ``None`` follows the
+        instance setting.
+        """
+        use_legacy = (self.legacy_power_duration_anchor
+                      if legacy_anchor is None else legacy_anchor)
+        hour_power = (float(self.critical_power) if use_legacy
+                      else self.power_duration_anchor())
         return float(WTankCalculator.piecewise_power_duration(
-            duration_seconds, self.critical_power, self.w_prime, self.endurance_k))
+            duration_seconds, self.critical_power, self.w_prime,
+            self.endurance_k, hour_power=hour_power))
+
+    # Logistic centre/width for the short\u2194long blending weights.
+    # Centre 2700 s (45 min): an effort of that length is half short-regime
+    # (W'-driven) and half long-regime (durability-driven).  Width is in
+    # natural-log seconds, so the blend spans roughly 20 min \u2192 90 min.
+    REGIME_CENTRE_SECONDS = 2700.0
+    REGIME_BLEND_WIDTH = 0.35
+
+    @classmethod
+    def _w_long_for_duration(cls, duration_seconds: float) -> float:
+        """Long-regime blending weight for an estimated duration."""
+        return float(1.0 / (1.0 + np.exp(
+            -(np.log(max(float(duration_seconds), 1.0))
+              - np.log(cls.REGIME_CENTRE_SECONDS))
+            / cls.REGIME_BLEND_WIDTH)))
+
+    def effort_regime(self, course_segments: pd.DataFrame) -> dict:
+        """Estimate the effort regime for a course (Slice 1, issue #24).
+
+        Returns a dict with:
+          estimated_duration_seconds: duration estimate at CP (s)
+          estimated_work_kj_per_kg: total work at the duration-appropriate
+              sustainable power, per kg of the optimizer's (system) mass
+              \u2014 an approximation of the durability literature's kJ/kg,
+              which is defined per kg of rider mass
+          w_short / w_long: continuous blending weights in [0, 1] summing
+              to 1 (logistic in log-duration; no hard 3600 s cliff)
+          label: 'short' (w_long < 0.25), 'long' (w_long > 0.75), else
+              'transitional'
+
+        A 5-minute KOM is ~pure short regime; a 4-hour race is ~pure long
+        regime; the same engine serves both by blending constraints with
+        these weights instead of switching modes.
+        """
+        segments = self._normalize_segments(course_segments)
+        est = self._estimate_course_duration(segments)
+        w_long = self._w_long_for_duration(est)
+        ref_power = self.max_sustainable_power_for_duration(est)
+        work_kj_per_kg = float(ref_power * est / 1000.0 / self.mass)
+        label = ('short' if w_long < 0.25
+                 else 'long' if w_long > 0.75 else 'transitional')
+        return {
+            'estimated_duration_seconds': float(est),
+            'estimated_work_kj_per_kg': work_kj_per_kg,
+            'w_short': float(1.0 - w_long),
+            'w_long': w_long,
+            'label': label,
+        }
 
     def _estimate_course_duration(self, course_segments: pd.DataFrame,
                                    power_guess: float = None) -> float:
@@ -191,7 +283,11 @@ class CourseOptimizer:
         return total_time
 
     def is_long_effort(self, course_segments: pd.DataFrame) -> bool:
-        """Return True if estimated duration at CP exceeds 1 hour."""
+        """Return True if estimated duration at CP exceeds 1 hour.
+
+        Compatibility wrapper kept for existing callers; new constraint
+        selection should prefer the continuous ``effort_regime`` weights.
+        """
         segments = self._normalize_segments(course_segments)
         est = self._estimate_course_duration(segments)
         return est > 3600
@@ -429,8 +525,13 @@ class CourseOptimizer:
             floor_power = self.max_sustainable_power_for_duration(14400)  # 4h floor
             lower_bound = max(floor_power * 0.95, 100)
             upper_bound = min(self.critical_power * 1.5, 600)
-            # For long efforts, reduce W' penalty weight (W' less relevant)
-            w_penalty_weight = max(0.02, 0.1 * (3600 / est_duration))
+            # For long efforts, reduce W' penalty weight (W' less
+            # relevant), blended by the regime weight instead of the old
+            # binary switch: at the 3600 s boundary this is continuous
+            # with the short-regime weight (Slice 1, issue #24).
+            long_weight = max(0.02, 0.1 * (3600 / est_duration))
+            w_long = self._w_long_for_duration(est_duration)
+            w_penalty_weight = (1.0 - w_long) * 0.1 + w_long * long_weight
             print(f"Long effort detected: est. {est_duration/60:.0f} min, "
                   f"power ceiling {power_ceiling:.0f}W, bounds [{lower_bound:.0f}, {upper_bound:.0f}]")
         else:

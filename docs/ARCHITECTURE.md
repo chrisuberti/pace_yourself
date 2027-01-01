@@ -1,9 +1,17 @@
 # Architecture (Condensed)
 
 ## System Overview
-Pace Yourself is a Streamlit application for cycling course optimization. The
-active product architecture uses a tab-styled workflow navigator centered on a
-single runtime path.
+Pace Yourself is a cycling course-optimization application with shared Python
+domain logic. Streamlit is the production fallback; the React/Vite course
+workspace is being delivered incrementally over the FastAPI boundary in
+`app/api/`.
+
+The approved interaction direction is the
+[Map-First Build Spec](./MAP-FIRST-SPEC.md). Implementation order, child PR
+ownership, and production acceptance are tracked in the
+[Streamlit → React Transition Checklist](./REACT_TRANSITION_CHECKLIST.md).
+`ui/course-workspace` is the coordinator/integration branch; Streamlit remains
+deployable until the explicit cutover gate is approved.
 
 ## Runtime Flow
 1. main.py starts the app and routes to Race Lab.
@@ -17,6 +25,18 @@ single runtime path.
 - Optimization execution and result visualization
 4. Core domain logic in app/* performs course processing, physics simulation, optimization, persistence, and Strava integration.
 
+The React course workspace runs independently:
+1. `frontend/src/App.tsx` owns the guest course workspace and four-step shell.
+2. Vite proxies `/api` to `app/api/main.py`.
+3. `app/api/` validates browser contracts and calls the same `Course`, `Rider`,
+   and `CourseOptimizer` domain services used by the fallback UI.
+4. The frontend loads starter-course catalog/geometry, keeps the Leaflet route
+   and elevation probe synchronized, previews all segmentation methods,
+   validates a manual guest rider, and polls real optimization jobs.
+5. Race results are distilled into duration-weighted category targets, then
+   shown with power, cumulative-time, and W' charts plus CSV export. Private
+   course access and account actions stay behind the authenticated boundary.
+
 ## Active Module Boundaries
 ### UI
 - pages_vibe/01_Race_Lab.py
@@ -25,6 +45,15 @@ single runtime path.
 - pages_vibe/tabs/tab_segmentation.py
 - pages_vibe/tabs/tab_rider.py
 - pages_vibe/tabs/tab_optimization.py
+- frontend/src/App.tsx
+- frontend/src/CourseMap.tsx
+- frontend/src/ElevationDock.tsx
+
+### HTTP Boundary
+- app/api/main.py
+- app/api/schemas.py
+- app/api/services.py
+- app/api/jobs.py
 
 ### Domain/Core
 - app/course.py

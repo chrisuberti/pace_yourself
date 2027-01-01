@@ -398,18 +398,41 @@ Keep `/Users/chris/code/pace_yourself` as the coordinator checkout on
 validates, and pushes before PR 01. Each implementation session uses a different
 branch and sibling worktree.
 
-| Ready when | Start these sessions |
-| --- | --- |
-| Baseline sync is pushed | 01 CI |
-| 01 is merged | 02 Guest CSV and 04 Manual power, in parallel |
-| 02 is merged | 03 Shared courses |
-| 02 and 04 are merged | 05 Workspace retry |
-| 05 is merged and P2 approved | Conditional P2 Last good plan |
-| Guest milestone passes | 06 Strava account/privacy |
-| 03 and 06 are merged | 07 Private Strava courses |
-| 04 and 06 are merged | 08 Strava rider profile |
-| 02 and 07 are merged | 09 Private CSV courses |
-| Required workflow PRs merge and P2 resolves | 10 Staging/rollback |
+| Ready when | Start these sessions | Owner |
+| --- | --- | --- |
+| Baseline sync is pushed | 01 CI | Copilot |
+| 01 is merged | 02 Guest CSV and 04 Manual power, in parallel | Copilot / Muse |
+| 02 is merged | 03 Shared courses | Copilot |
+| 02 and 04 are merged | 05 Workspace retry | Muse |
+| 05 is merged and P2 approved | Conditional P2 Last good plan | Muse |
+| Guest milestone passes | 06 Strava account/privacy | Muse |
+| 03 and 06 are merged | 07 Private Strava courses | Muse |
+| 04 and 06 are merged | 08 Strava rider profile | Muse |
+| 02 and 07 are merged | 09 Private CSV courses | Copilot |
+| Required workflow PRs merge and P2 resolves | 10 Staging/rollback | Muse |
+
+### Muse / Copilot assignments (added 2027-01-01)
+
+Split rule: Copilot tokens are spent only where the spec is frozen, the file
+set is named, and acceptance is checkable with synthetic fixtures. Muse
+takes design ambiguity, physics semantics, the auth/privacy surface, and
+review of every Copilot PR. Chris merges.
+
+- **Copilot** (VS Code Agents child sessions on the Mac, launched with the
+  common kickoff below): PR 01 CI, PR 02 guest CSV upload, PR 03 shared
+  course library, PR 09 private CSV courses. PR 03's brief must hard-state
+  that private/Strava rows are never listed or loaded.
+- **Muse** (Baxter, direct in the main thread, small independently testable
+  slices — no Muse subagents on front-end work, per the 2026-12-30 routing
+  rule): PR 04 manual power profiles (fit semantics), PR 05 workspace retry
+  and conditional P2 (applied-vs-draft state model), PR 06 Strava
+  account/privacy (A2 is non-negotiable), PR 07 private Strava courses
+  (two-account isolation), PR 08 Strava rider profile (provenance and
+  cache-only fitting), PR 10 staging/rollback.
+- Muse writes the Copilot child-session briefs from the PR scopes below
+  and reviews each Copilot PR against its acceptance checks before Chris
+  merges. The Section 5 data boundary applies to both: synthetic fixtures
+  only for AI-assisted testing; live account acceptance is human-run.
 
 ### Create and open a worktree
 

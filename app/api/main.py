@@ -15,6 +15,8 @@ from fastapi import Cookie, FastAPI, HTTPException, Request, Response, status
 from app.api.schemas import (
     ManualRiderInput,
     ManualRiderPreview,
+    PowerProfileInput,
+    PowerProfilePreview,
     SessionResponse,
     StarterCourseDetail,
     StarterCourseSummary,
@@ -25,6 +27,7 @@ from app.api.schemas import (
 )
 from app.api.services import (
     manual_rider_preview,
+    power_profile_preview,
     starter_course_catalog,
     starter_course_detail,
     segmentation_preview,
@@ -124,6 +127,21 @@ def get_starter_course(slug: str) -> StarterCourseDetail:
 )
 def preview_manual_rider(rider: ManualRiderInput) -> ManualRiderPreview:
     return manual_rider_preview(rider)
+
+
+@app.post(
+    "/api/riders/manual/power-profile",
+    response_model=PowerProfilePreview,
+    tags=["rider"],
+)
+def preview_power_profile(profile: PowerProfileInput) -> PowerProfilePreview:
+    try:
+        return power_profile_preview(profile)
+    except ValueError as error:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
+            detail=str(error),
+        ) from error
 
 
 @app.post(

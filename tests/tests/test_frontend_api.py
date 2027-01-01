@@ -550,3 +550,92 @@ def _completed_result() -> RacePlanResult:
             "cumulative_time_s": point["distance_m"] / 4.5,
         } for point in catalog["points"][:2]],
     })
+
+
+def test_power_profile_direct_passes_values_through():
+    response = client.post("/api/riders/manual/power-profile", json={
+        "source": "direct",
+        "critical_power_w": 290,
+        "w_prime_j": 21000,
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert body["source"] == "direct"
+    assert body["critical_power_w"] == 290
+    assert body["w_prime_j"] == 21000
+    assert body["efforts"] == []
+    assert len(body["curve"]) >= 10
+    # The curve is the piecewise model of the same CP/W': at 1 h it is CP.
+    one_hour = min(body["curve"], key=lambda point: abs(point["duration_s"] - 3600))
+    assert one_hour["power_w"] == pytest.approx(290, abs=2)
+
+
+def test_power_profile_rider_type_estimates_w_prime_from_cp():
+    response = client.post("/api/riders/manual/power-profile", json={
+        "source": "rider_type",
+        "rider_type": "all_rounder",
+        "critical_power_w": 300,
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert body["critical_power_w"] == 300
+    assert body["w_prime_j"] == pytest.approx(15000 + 0.6 * 300)
+
+
+def test_power_profile_rider_type_variants_match_domain_formulas():
+    for rider_type, expected in (
+        ("time_trialist", 10000 + 0.5 * 280),
+        ("sprinter", 25000 + 0.7 * 280),
+    ):
+        response = client.post("/api/riders/manual/power-profile", json={
+            "source": "rider_type",
+            "rider_type": rider_type,
+            "critical_power_w": 280,
+        })
+        assert response.status_code == 200
+        assert response.json()["w_prime_j"] == pytest.approx(expected)
+
+
+def test_power_profile_best_efforts_fit_recovers_known_profile():
+    true_cp, true_w_prime = 280.0, 20000.0
+    efforts = {
+        str(duration): true_cp + true_w_prime / duration
+        for duration in (300, 600, 1200)
+    }
+    response = client.post("/api/riders/manual/power-profile", json={
+        "source": "best_efforts",
+        "best_efforts": efforts,
+    })
+    assert response.status_code == 200
+    body = response.json()
+    assert body["critical_power_w"] == pytest.approx(true_cp, abs=1)
+    assert body["w_prime_j"] == pytest.approx(true_w_prime, rel=0.02)
+    # CP stays below the lowest sustained effort used in the fit.
+    assert body["critical_power_w"] < min(float(p) for p in efforts.values())
+    assert len(body["efforts"]) == 3
+
+
+def test_power_profile_best_efforts_requires_two_sustained_efforts():
+    short_only = client.post("/api/riders/manual/power-profile", json={
+        "source": "best_efforts",
+        "best_efforts": {"60": 500, "90": 450},
+    })
+    assert short_only.status_code == 422
+    single = client.post("/api/riders/manual/power-profile", json={
+        "source": "best_efforts",
+        "best_efforts": {"300": 350},
+    })
+    assert single.status_code == 422
+
+
+def test_power_profile_missing_source_fields_are_rejected():
+    response = client.post("/api/riders/manual/power-profile", json={
+        "source": "rider_type",
+        "rider_type": "sprinter",
+    })
+    assert response.status_code == 422
+    response = client.post("/api/riders/manual/power-profile", json={
+        "source": "direct",
+        "critical_power_w": 290,
+    })
+    assert response.status_code == 422

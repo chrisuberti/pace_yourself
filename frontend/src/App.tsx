@@ -10,6 +10,7 @@ import {
   getStarterCourse,
   getStarterCourses,
   previewManualRider,
+  previewPowerProfile,
   previewSegmentation,
   submitOptimization,
 } from "./api/client";
@@ -17,6 +18,8 @@ import type {
   ManualRiderInput,
   ManualRiderPreview,
   OptimizationJob,
+  PowerProfileInput,
+  PowerProfilePreview,
   RacePlanResult,
   SegmentationInput,
   SegmentationSummary,
@@ -56,11 +59,13 @@ export default function App() {
   const [segmentationSummary, setSegmentationSummary] =
     useState<SegmentationSummary | null>(null);
   const [rider, setRider] = useState<ManualRiderPreview>({ ...DEFAULT_RIDER });
+  const [powerProfile, setPowerProfile] =
+    useState<PowerProfilePreview | null>(null);
   const [riderReady, setRiderReady] = useState(false);
   const [job, setJob] = useState<OptimizationJob | null>(null);
   const [result, setResult] = useState<RacePlanResult | null>(null);
   const [busy, setBusy] = useState<
-    "segmentation" | "rider" | "optimization" | null
+    "segmentation" | "rider" | "profile" | "optimization" | null
   >(null);
   const [workflowError, setWorkflowError] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -90,6 +95,16 @@ export default function App() {
         );
         setSelectedSlug(preferredCourse?.slug ?? courses[0]?.slug ?? "");
         setWorkspace({ session, courses });
+        try {
+          const profile = await previewPowerProfile({
+            source: "direct",
+            critical_power_w: DEFAULT_RIDER.critical_power_w,
+            w_prime_j: DEFAULT_RIDER.w_prime_j,
+          });
+          if (active) setPowerProfile(profile);
+        } catch {
+          // The chart stays empty until the rider applies a profile.
+        }
       } catch (loadError) {
         if (active) setError(errorMessage(loadError));
       }
@@ -217,6 +232,22 @@ export default function App() {
     } catch (previewError) {
       if (generation !== workflowGeneration.current) return;
       setWorkflowError(errorMessage(previewError));
+    } finally {
+      if (generation === workflowGeneration.current) setBusy(null);
+    }
+  };
+
+  const applyPowerProfile = async (input: PowerProfileInput) => {
+    const generation = ++workflowGeneration.current;
+    setBusy("profile");
+    setWorkflowError(null);
+    try {
+      const next = await previewPowerProfile(input);
+      if (generation !== workflowGeneration.current) return;
+      setPowerProfile(next);
+    } catch (profileError) {
+      if (generation !== workflowGeneration.current) return;
+      setWorkflowError(errorMessage(profileError));
     } finally {
       if (generation === workflowGeneration.current) setBusy(null);
     }
@@ -387,6 +418,7 @@ export default function App() {
             segmentation={segmentation}
             segmentationSummary={segmentationSummary}
             rider={rider}
+            powerProfile={powerProfile}
             riderReady={riderReady}
             job={job}
             result={result}
@@ -394,6 +426,7 @@ export default function App() {
             error={workflowError}
             onPreviewSegmentation={applySegmentation}
             onSaveRider={saveRider}
+            onPreviewPowerProfile={applyPowerProfile}
             onOptimize={optimize}
             onNavigate={navigate}
           />

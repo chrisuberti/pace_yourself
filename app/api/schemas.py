@@ -86,6 +86,63 @@ class ManualRiderPreview(BaseModel):
     watts_per_kg: float
 
 
+RiderType = Literal["time_trialist", "sprinter", "all_rounder"]
+PowerProfileSource = Literal["direct", "rider_type", "best_efforts"]
+
+
+class PowerProfileInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    source: PowerProfileSource
+    critical_power_w: float | None = Field(default=None, ge=100, le=500)
+    w_prime_j: float | None = Field(default=None, ge=1000, le=100000)
+    rider_type: RiderType | None = None
+    best_efforts: dict[int, float] | None = None
+
+    @model_validator(mode="after")
+    def validate_source_fields(self):
+        if self.source == "direct":
+            if self.critical_power_w is None or self.w_prime_j is None:
+                raise ValueError(
+                    "Direct entry requires critical_power_w and w_prime_j."
+                )
+        elif self.source == "rider_type":
+            if self.rider_type is None or self.critical_power_w is None:
+                raise ValueError(
+                    "Rider Type estimation requires rider_type and "
+                    "critical_power_w."
+                )
+        elif self.source == "best_efforts":
+            if not self.best_efforts:
+                raise ValueError("Best-effort fitting requires best_efforts.")
+            if len(self.best_efforts) > 24:
+                raise ValueError("Provide at most 24 best efforts.")
+            for duration, power in self.best_efforts.items():
+                if not 10 <= duration <= 14400:
+                    raise ValueError(
+                        "Best-effort durations must be between 10 seconds "
+                        "and 4 hours."
+                    )
+                if not 0 < power <= 2000:
+                    raise ValueError(
+                        "Best-effort power must be between 1 and 2000 W."
+                    )
+        return self
+
+
+class PowerDurationPoint(BaseModel):
+    duration_s: float
+    power_w: float
+
+
+class PowerProfilePreview(BaseModel):
+    source: PowerProfileSource
+    critical_power_w: float
+    w_prime_j: float
+    efforts: list[PowerDurationPoint]
+    curve: list[PowerDurationPoint]
+
+
 class SessionResponse(BaseModel):
     authenticated: bool = False
     capabilities: dict[str, bool]

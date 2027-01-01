@@ -205,6 +205,105 @@ export const DEFAULT_RIDER: ManualRiderPreview = {
   watts_per_kg: 3.125,
 };
 
+export type RiderType = "time_trialist" | "sprinter" | "all_rounder";
+
+export type PowerProfileSource = "direct" | "rider_type" | "best_efforts";
+
+export interface PowerProfileInput {
+  source: PowerProfileSource;
+  critical_power_w?: number | null;
+  w_prime_j?: number | null;
+  rider_type?: RiderType | null;
+  best_efforts?: Record<number, number> | null;
+}
+
+export interface PowerDurationPoint {
+  duration_s: number;
+  power_w: number;
+}
+
+export interface PowerProfilePreview {
+  source: PowerProfileSource;
+  critical_power_w: number;
+  w_prime_j: number;
+  efforts: PowerDurationPoint[];
+  curve: PowerDurationPoint[];
+}
+
+export const RIDER_TYPE_OPTIONS: { value: RiderType; label: string }[] = [
+  { value: "time_trialist", label: "Time trialist" },
+  { value: "all_rounder", label: "All-rounder" },
+  { value: "sprinter", label: "Sprinter" },
+];
+
+export const POWER_SOURCE_OPTIONS: { value: PowerProfileSource; label: string }[] = [
+  { value: "direct", label: "Direct CP / W′" },
+  { value: "rider_type", label: "Rider Type" },
+  { value: "best_efforts", label: "Best efforts" },
+];
+
+export const BEST_EFFORT_FIELDS: {
+  duration_s: number;
+  label: string;
+  default_power_w: number;
+}[] = [
+  { duration_s: 30, label: "30 sec", default_power_w: 800 },
+  { duration_s: 60, label: "1 min", default_power_w: 500 },
+  { duration_s: 120, label: "2 min", default_power_w: 400 },
+  { duration_s: 300, label: "5 min", default_power_w: 320 },
+  { duration_s: 1200, label: "20 min", default_power_w: 270 },
+];
+
+export function powerSourceLabel(source: PowerProfileSource): string {
+  return POWER_SOURCE_OPTIONS.find((option) => option.value === source)?.label
+    ?? source;
+}
+
+export interface PowerDurationGeometry {
+  path: string;
+  cpY: number;
+  markers: { x: number; y: number }[];
+}
+
+/** Geometry for the power-duration chart: log duration axis, linear power. */
+export function powerDurationGeometry(
+  curve: PowerDurationPoint[],
+  efforts: PowerDurationPoint[],
+  criticalPowerW: number,
+  width: number,
+  height: number,
+  padding = 10,
+): PowerDurationGeometry {
+  const all = [...curve, ...efforts];
+  if (all.length === 0) return { path: "", cpY: height - padding, markers: [] };
+  const durations = all.map((point) => Math.max(point.duration_s, 1));
+  const minLog = Math.log10(Math.min(...durations));
+  const maxLog = Math.log10(Math.max(...durations));
+  const logRange = maxLog - minLog || 1;
+  const powers = all.map((point) => point.power_w);
+  const maxPower = Math.max(...powers, criticalPowerW) * 1.05;
+  const minPower = Math.max(
+    0,
+    Math.min(...powers, criticalPowerW) - (maxPower * 0.05),
+  );
+  const powerRange = maxPower - minPower || 1;
+  const x = (durationS: number) => padding
+    + ((Math.log10(Math.max(durationS, 1)) - minLog) / logRange)
+      * (width - padding * 2);
+  const y = (powerW: number) => padding
+    + (1 - (powerW - minPower) / powerRange) * (height - padding * 2);
+  const path = curve
+    .map((point, index) => (
+      `${index === 0 ? "M" : "L"}${x(point.duration_s).toFixed(2)},${y(point.power_w).toFixed(2)}`
+    ))
+    .join(" ");
+  return {
+    path,
+    cpY: y(criticalPowerW),
+    markers: efforts.map((point) => ({ x: x(point.duration_s), y: y(point.power_w) })),
+  };
+}
+
 export function clamp(value: number, minimum: number, maximum: number): number {
   return Math.min(maximum, Math.max(minimum, value));
 }

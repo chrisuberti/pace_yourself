@@ -8,6 +8,7 @@ import {
   intervalWeightedPower,
   nearestGeographicPoint,
   nearestPointIndex,
+  powerDurationGeometry,
   routePath,
   segmentAtPoint,
   segmentForPointIndex,
@@ -161,5 +162,45 @@ describe("course geometry helpers", () => {
     expect(segmentForPointIndex(summary, 1, 50)).toBeUndefined();
     expect(segmentForPointIndex(summary, 5, 50)).toBeUndefined();
     expect(segmentForPointIndex(summary, -1, 50)).toBeUndefined();
+  });
+});
+
+
+describe("power duration chart geometry", () => {
+  const curve = [
+    { duration_s: 60, power_w: 613 },
+    { duration_s: 300, power_w: 347 },
+    { duration_s: 3600, power_w: 280 },
+    { duration_s: 14400, power_w: 261 },
+  ];
+  const efforts = [
+    { duration_s: 300, power_w: 347 },
+    { duration_s: 1200, power_w: 297 },
+  ];
+
+  it("builds a path and places CP and effort markers inside the plot", () => {
+    const geometry = powerDurationGeometry(curve, efforts, 280, 320, 150);
+    expect(geometry.path.startsWith("M")).toBe(true);
+    expect(geometry.path.match(/L/g)).toHaveLength(curve.length - 1);
+    expect(geometry.cpY).toBeGreaterThan(0);
+    expect(geometry.cpY).toBeLessThan(150);
+    expect(geometry.markers).toHaveLength(2);
+    for (const marker of geometry.markers) {
+      expect(marker.x).toBeGreaterThanOrEqual(0);
+      expect(marker.x).toBeLessThanOrEqual(320);
+      expect(marker.y).toBeGreaterThanOrEqual(0);
+      expect(marker.y).toBeLessThanOrEqual(150);
+    }
+    // Log duration axis: the 20-minute marker sits right of the 5-minute one.
+    expect(geometry.markers[1].x).toBeGreaterThan(geometry.markers[0].x);
+    // Higher power sits higher on the chart (smaller y).
+    expect(geometry.markers[0].y).toBeLessThan(geometry.markers[1].y);
+  });
+
+  it("handles an empty profile without NaN geometry", () => {
+    const geometry = powerDurationGeometry([], [], 250, 320, 150);
+    expect(geometry.path).toBe("");
+    expect(geometry.markers).toEqual([]);
+    expect(Number.isFinite(geometry.cpY)).toBe(true);
   });
 });

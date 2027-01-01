@@ -12,6 +12,9 @@ from app.course import classify_gradient_band, BAND_LABELS
 from app.api.schemas import (
     ManualRiderInput,
     ManualRiderPreview,
+    PowerDurationPoint,
+    PowerProfileInput,
+    PowerProfilePreview,
     StarterCourseDetail,
     StarterCourseSummary,
     OptimizationJobInput,
@@ -29,7 +32,7 @@ from app.optimization import (
     W_PRIME_BUDGET_CEILING,
     create_course_segments_from_course,
 )
-from app.rider import Rider
+from app.rider import Rider, WTankCalculator, fit_power_profile
 from app.starter_courses import (
     STARTER_COURSES,
     build_starter_course_frame,
@@ -105,6 +108,60 @@ def manual_rider_preview(rider: ManualRiderInput) -> ManualRiderPreview:
         system_mass_kg=system_mass,
         cda_m2=cda,
         watts_per_kg=rider.critical_power_w / rider.weight_kg,
+    )
+
+
+def power_profile_preview(profile: PowerProfileInput) -> PowerProfilePreview:
+    """Resolve a power-profile source to the CP/W' the plan will use.
+
+    The returned curve is sampled from the same piecewise power-duration
+    model and the same CP/W' values, so the chart and the optimizer can
+    never disagree about which profile is applied.
+    """
+    efforts: list[PowerDurationPoint] = []
+    if profile.source == "direct":
+        critical_power = float(profile.critical_power_w)
+        w_prime = float(profile.w_prime_j)
+    elif profile.source == "rider_type":
+        calculator = WTankCalculator(
+            rider_type=profile.rider_type,
+            critical_power=float(profile.critical_power_w),
+        )
+        w_prime = float(calculator.calculate_w_tank())
+        critical_power = float(profile.critical_power_w)
+    else:
+        fitted = fit_power_profile(profile.best_efforts or {})
+        if fitted is None:
+            raise ValueError(
+                "At least two non-zero best efforts are required, "
+                "including at least two efforts between 2 and 30 minutes."
+            )
+        critical_power, w_prime = (float(value) for value in fitted)
+        efforts = [
+            PowerDurationPoint(
+                duration_s=float(duration), power_w=float(power),
+            )
+            for duration, power in sorted(
+                (profile.best_efforts or {}).items(),
+            )
+            if duration and power and float(duration) > 0 and float(power) > 0
+        ]
+    durations = np.geomspace(60, 14400, num=25)
+    powers = WTankCalculator.piecewise_power_duration(
+        durations, critical_power, w_prime,
+    )
+    curve = [
+        PowerDurationPoint(
+            duration_s=float(duration), power_w=round(float(power), 1),
+        )
+        for duration, power in zip(durations, powers)
+    ]
+    return PowerProfilePreview(
+        source=profile.source,
+        critical_power_w=round(critical_power, 1),
+        w_prime_j=round(w_prime, 1),
+        efforts=efforts,
+        curve=curve,
     )
 
 

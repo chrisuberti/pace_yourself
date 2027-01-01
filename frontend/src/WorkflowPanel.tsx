@@ -1,13 +1,25 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import type {
   ManualRiderInput,
   ManualRiderPreview,
   OptimizationJob,
+  PowerProfileInput,
+  PowerProfilePreview,
+  PowerProfileSource,
   RacePlanResult,
+  RiderType,
   SegmentationInput,
   SegmentationSummary,
 } from "./domain";
-import { BIKE_OPTIONS, formatElapsedTime } from "./domain";
+import {
+  BEST_EFFORT_FIELDS,
+  BIKE_OPTIONS,
+  POWER_SOURCE_OPTIONS,
+  RIDER_TYPE_OPTIONS,
+  formatElapsedTime,
+  powerDurationGeometry,
+  powerSourceLabel,
+} from "./domain";
 
 const BASE_CDA = {
   Road: { Hoods: 0.35, Drops: 0.33, Aero: 0.3 },
@@ -21,13 +33,15 @@ interface WorkflowPanelProps {
   segmentation: SegmentationInput;
   segmentationSummary: SegmentationSummary | null;
   rider: ManualRiderPreview;
+  powerProfile: PowerProfilePreview | null;
   riderReady: boolean;
   job: OptimizationJob | null;
   result: RacePlanResult | null;
-  busy: "segmentation" | "rider" | "optimization" | null;
+  busy: "segmentation" | "rider" | "profile" | "optimization" | null;
   error: string | null;
   onPreviewSegmentation: (input: SegmentationInput) => Promise<void>;
   onSaveRider: (input: ManualRiderInput) => Promise<void>;
+  onPreviewPowerProfile: (input: PowerProfileInput) => Promise<void>;
   onOptimize: () => Promise<void>;
   onNavigate: (step: number) => void;
 }
@@ -37,6 +51,7 @@ export function WorkflowPanel({
   segmentation,
   segmentationSummary,
   rider,
+  powerProfile,
   riderReady,
   job,
   result,
@@ -44,6 +59,7 @@ export function WorkflowPanel({
   error,
   onPreviewSegmentation,
   onSaveRider,
+  onPreviewPowerProfile,
   onOptimize,
   onNavigate,
 }: WorkflowPanelProps) {
@@ -58,6 +74,46 @@ export function WorkflowPanel({
     critical_power_w: rider.critical_power_w,
     w_prime_j: rider.w_prime_j,
   });
+
+  const [powerSource, setPowerSource] = useState<PowerProfileSource>("direct");
+  const [riderType, setRiderType] = useState<RiderType>("all_rounder");
+  const [effortDraft, setEffortDraft] = useState<Record<number, number>>(
+    () => Object.fromEntries(
+      BEST_EFFORT_FIELDS.map((field) => [field.duration_s, field.default_power_w]),
+    ),
+  );
+  const appliedProfileRef = useRef<PowerProfilePreview | null>(null);
+
+  useEffect(() => {
+    if (!powerProfile || powerProfile === appliedProfileRef.current) return;
+    appliedProfileRef.current = powerProfile;
+    setRiderDraft((current) => ({
+      ...current,
+      critical_power_w: Math.round(powerProfile.critical_power_w),
+      w_prime_j: Math.round(powerProfile.w_prime_j),
+    }));
+  }, [powerProfile]);
+
+  const applyPowerProfile = async () => {
+    if (powerSource === "direct") {
+      await onPreviewPowerProfile({
+        source: "direct",
+        critical_power_w: riderDraft.critical_power_w,
+        w_prime_j: riderDraft.w_prime_j,
+      });
+    } else if (powerSource === "rider_type") {
+      await onPreviewPowerProfile({
+        source: "rider_type",
+        rider_type: riderType,
+        critical_power_w: riderDraft.critical_power_w,
+      });
+    } else {
+      await onPreviewPowerProfile({
+        source: "best_efforts",
+        best_efforts: { ...effortDraft },
+      });
+    }
+  };
 
   useEffect(() => setSegmentDraft({ ...segmentation }), [segmentation]);
   useEffect(() => setRiderDraft({
@@ -198,6 +254,19 @@ export function WorkflowPanel({
     )[riderDraft.position] ?? 0.35;
     const estimatedCda = positionCda * riderDraft.height_m / 1.75;
     const estimatedSystemMass = riderDraft.weight_kg + riderDraft.bike_mass_kg;
+    const profileGeometry = powerProfile
+      ? powerDurationGeometry(
+        powerProfile.curve,
+        powerProfile.efforts,
+        powerProfile.critical_power_w,
+        320,
+        150,
+      )
+      : null;
+    const profileEdited = powerProfile !== null && (
+      Math.round(powerProfile.critical_power_w) !== riderDraft.critical_power_w
+      || Math.round(powerProfile.w_prime_j) !== riderDraft.w_prime_j
+    );
     return (
       <aside className="workflow-panel" aria-labelledby="rider-title">
         <div className="panel-kicker"><span>Step 3</span><span>Rider profile</span></div>
@@ -240,6 +309,103 @@ export function WorkflowPanel({
             <span><small>System mass</small>{estimatedSystemMass.toFixed(1)} kg</span>
             <span><small>Estimated CdA</small>{estimatedCda.toFixed(3)} m²</span>
             <span><small>Power / mass</small>{(riderDraft.critical_power_w / riderDraft.weight_kg).toFixed(2)} W/kg</span>
+          </div>
+          <div className="power-profile">
+            <div className="method-tabs" role="radiogroup" aria-label="Power profile source">
+              {POWER_SOURCE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  role="radio"
+                  aria-checked={powerSource === option.value}
+                  onClick={() => setPowerSource(option.value)}
+                >
+                  {option.label}
+                </button>
+              ))}
+            </div>
+            {powerSource === "direct" && (
+              <p className="power-note">
+                Uses the critical power and W′ from the form above.
+              </p>
+            )}
+            {powerSource === "rider_type" && (
+              <div className="control-grid">
+                <label>
+                  Rider type
+                  <select value={riderType} onChange={(event) => setRiderType(event.target.value as RiderType)}>
+                    {RIDER_TYPE_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>{option.label}</option>
+                    ))}
+                  </select>
+                </label>
+                <p className="power-note">
+                  W′ is estimated from the critical power in the form above.
+                </p>
+              </div>
+            )}
+            {powerSource === "best_efforts" && (
+              <div className="control-grid">
+                {BEST_EFFORT_FIELDS.map((field) => (
+                  <label key={field.duration_s}>
+                    Best {field.label}
+                    <span>
+                      <input
+                        type="number"
+                        min="0"
+                        max="2000"
+                        step="5"
+                        value={effortDraft[field.duration_s] ?? 0}
+                        onChange={(event) => setEffortDraft((current) => ({
+                          ...current,
+                          [field.duration_s]: Number(event.target.value),
+                        }))}
+                      /> W
+                    </span>
+                  </label>
+                ))}
+                <p className="power-note">
+                  CP and W′ are fitted from at least two efforts between 2 and 30 minutes.
+                </p>
+              </div>
+            )}
+            <button
+              className="panel-secondary"
+              type="button"
+              onClick={() => void applyPowerProfile()}
+              disabled={busy === "profile"}
+            >
+              {busy === "profile" ? "Applying…" : "Apply power profile"}
+            </button>
+            {powerProfile && profileGeometry && (
+              <figure className="power-chart">
+                <svg viewBox="0 0 320 150" role="img" aria-label="Power-duration curve for the applied profile">
+                  <line
+                    className="power-cp-line"
+                    x1="10"
+                    x2="310"
+                    y1={profileGeometry.cpY}
+                    y2={profileGeometry.cpY}
+                  />
+                  <path className="power-curve" d={profileGeometry.path} />
+                  {profileGeometry.markers.map((marker, index) => (
+                    <circle
+                      key={index}
+                      className="power-effort"
+                      cx={marker.x}
+                      cy={marker.y}
+                      r="3.5"
+                    />
+                  ))}
+                </svg>
+                <figcaption>
+                  Plan profile — {powerSourceLabel(powerProfile.source)}:
+                  {" "}CP {Math.round(powerProfile.critical_power_w)} W
+                  {" "}· W′ {(powerProfile.w_prime_j / 1000).toFixed(1)} kJ
+                  {profileEdited && " · Form edited since apply — Save rider uses the form values."}
+                </figcaption>
+              </figure>
+            )}
           </div>
           {error && <p className="panel-error" role="alert">{error}</p>}
           <button className="panel-primary" type="submit" disabled={busy === "rider"}>
